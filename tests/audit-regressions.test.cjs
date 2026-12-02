@@ -1522,6 +1522,7 @@ test('startup restores saved first text only into an empty text-only clipboard',
 
 function feedbackFixture({
   iconVisible = true,
+  labelVisible = false,
   animated = true,
   mode = 5,
 } = {}) {
@@ -1567,7 +1568,18 @@ function feedbackFixture({
     add_style_class_name: noop,
     remove_style_class_name: noop,
   };
+  const paintCallbacks = new Map();
   const context = vm.createContext({
+    global: {
+      stage: {
+        connect: (_, fn) => {
+          const id = ++nextTimer;
+          paintCallbacks.set(id, fn);
+          return id;
+        },
+        disconnect: (id) => paintCallbacks.delete(id),
+      },
+    },
     _: (value) => value,
     PRIVATE_MODE: false,
     COPY_FEEDBACK: mode,
@@ -1603,8 +1615,16 @@ function feedbackFixture({
     feedbackSource + '\nCopyFeedback',
     context,
   );
-  const owner = new CopyFeedback(icon, (...args) => notifications.push(args));
-  return { owner, context, actors, timers, notifications };
+  const previewLabel = {
+    visible: labelVisible,
+    mapped: labelVisible,
+    get_transformed_position: () => [860, 6],
+    get_transformed_size: () => [60, 20],
+  };
+  const owner = new CopyFeedback(icon, previewLabel, (...args) =>
+    notifications.push(args),
+  );
+  return { owner, context, actors, timers, notifications, paintCallbacks };
 }
 
 test('top-bar plus bubble anchors below icon or panel center and cleans each effect on time', () => {
@@ -1636,6 +1656,21 @@ test('top-bar plus bubble anchors below icon or panel center and cleans each eff
       assert.equal(owner._copyPanelFlash, undefined);
       assert.equal(owner._copyBubble, undefined);
     }
+});
+
+test('both bubble modes anchor to the preview in text-only mode and prefer the icon when both are visible', () => {
+  for (const mode of [2, 5]) {
+    for (const iconVisible of [false, true]) {
+      const { owner, paintCallbacks } = feedbackFixture({
+        iconVisible,
+        labelVisible: true,
+      });
+      owner.show(mode);
+      for (const fn of paintCallbacks.values()) fn();
+      const { x, y } = owner._copyBubble;
+      assert.deepEqual([x, y], iconVisible ? [970, 42] : [850, 40]);
+    }
+  }
 });
 
 test('repeated copy cancels previous feedback timers and mode changes remove effects', () => {

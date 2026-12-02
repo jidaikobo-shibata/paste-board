@@ -101,15 +101,16 @@ class ClipboardIndicator extends PanelMenu.Button {
       style_class: 'system-status-icon clipboard-indicator-icon',
     });
     hbox.add_child(this.icon);
-    this._copyFeedback = new CopyFeedback(
-      this.icon,
-      this._showNotification.bind(this),
-    );
     this._buttonText = new St.Label({
       text: '',
       y_align: Clutter.ActorAlign.CENTER,
     });
     hbox.add_child(this._buttonText);
+    this._copyFeedback = new CopyFeedback(
+      this.icon,
+      this._buttonText,
+      this._showNotification.bind(this),
+    );
     this._downArrow = PopupMenu.arrowIcon(St.Side.BOTTOM);
     hbox.add_child(this._downArrow);
     this.add_child(hbox);

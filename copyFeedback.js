@@ -7,8 +7,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 // Owns only the visual feedback and its timers; recording/paste policy stays
 // with the indicator. No resources are acquired until an instance is created.
 export class CopyFeedback {
-  constructor(icon, notify) {
+  constructor(icon, previewLabel, notify) {
     this.icon = icon;
+    this.previewLabel = previewLabel;
     this.notify = notify;
   }
 
@@ -16,10 +17,15 @@ export class CopyFeedback {
     this.clear();
     this._destroyed = true;
     this.icon = null;
+    this.previewLabel = null;
     this.notify = null;
   }
 
   clear() {
+    if (this._bubbleLayoutId) {
+      global.stage.disconnect(this._bubbleLayoutId);
+      this._bubbleLayoutId = 0;
+    }
     if (this._copyPanelFlashTimer) {
       GLib.Source.remove(this._copyPanelFlashTimer);
       this._copyPanelFlashTimer = undefined;
@@ -80,7 +86,9 @@ export class CopyFeedback {
       }
     }
     const anchor =
-      this.icon.visible && this.icon.mapped ? this.icon : Main.panel;
+      [this.icon, this.previewLabel].find(
+        (actor) => actor.visible && actor.mapped,
+      ) ?? Main.panel;
     const monitor = Main.layoutManager.findMonitorForActor(anchor);
     if ((mode === 2 || mode === 5) && monitor && anchor.mapped) {
       this._copyBubble = new St.Label({
@@ -92,24 +100,35 @@ export class CopyFeedback {
       Main.uiGroup.add_child(this._copyBubble);
       const [, width] = this._copyBubble.get_preferred_width(-1);
       const [, height] = this._copyBubble.get_preferred_height(width);
-      const [iconX, iconY] = anchor.get_transformed_position();
-      const [iconWidth, iconHeight] = anchor.get_transformed_size();
-      const margin = 6;
-      const x = Math.max(
-        monitor.x + margin,
-        Math.min(
-          iconX + iconWidth / 2 - width / 2,
-          monitor.x + monitor.width - width - margin,
-        ),
-      );
-      const y = Math.max(
-        monitor.y + margin,
-        Math.min(
-          iconY + iconHeight + 14,
-          monitor.y + monitor.height - height - margin,
-        ),
-      );
-      this._copyBubble.set_position(Math.round(x), Math.round(y));
+      const position = () => {
+        const [anchorX, anchorY] = anchor.get_transformed_position();
+        const [anchorWidth, anchorHeight] = anchor.get_transformed_size();
+        const margin = 6;
+        const x = Math.max(
+          monitor.x + margin,
+          Math.min(
+            anchorX + anchorWidth / 2 - width / 2,
+            monitor.x + monitor.width - width - margin,
+          ),
+        );
+        const y = Math.max(
+          monitor.y + margin,
+          Math.min(
+            anchorY + anchorHeight + 14,
+            monitor.y + monitor.height - height - margin,
+          ),
+        );
+        if (
+          this._copyBubble.x !== Math.round(x) ||
+          this._copyBubble.y !== Math.round(y)
+        )
+          this._copyBubble.set_position(Math.round(x), Math.round(y));
+      };
+      position();
+      if (anchor !== Main.panel) {
+        // A copy can resize the label or highlighted icon and move the button.
+        this._bubbleLayoutId = global.stage.connect('after-paint', position);
+      }
       this._copyBubble.set_size(width, height);
     }
     this._copyHighlightTimer = GLib.timeout_add(
