@@ -329,6 +329,14 @@ export default class extends Extension {
     await query('server missing');
     assert(rows().length === 0, 'AND query accepted a partial match');
     await query('server prod');
+    // The previous owner offers text but returns no bytes.
+    owner.settings.set_boolean('allow-text-only-fallback', true);
+    St.Clipboard.get_default().set_content(
+      St.ClipboardType.CLIPBOARD,
+      'text/plain;charset=utf-8',
+      new GLib.Bytes(new Uint8Array()),
+    );
+    await delay(100);
     const manualRow = rows().find((row) => row.entry.sourceSetId === manual);
     manualRow.grab_key_focus();
     await key(Clutter.KEY_Return);
@@ -338,6 +346,16 @@ export default class extends Extension {
       read(root + '/generated-pasted') === 'server manual',
       'Enter did not paste manual search result',
     );
+    assert(
+      (await clipboard()) === 'server manual',
+      'Unreadable previous text displaced the selected item after paste',
+    );
+    owner.settings.set_boolean('allow-text-only-fallback', false);
+    St.Clipboard.get_default().set_text(
+      St.ClipboardType.CLIPBOARD,
+      'original clipboard',
+    );
+    await delay(100);
     owner.settings.set_int('quick-paste-modifiers', 8);
     owner.searchEntry.clutter_text.grab_key_focus();
     keyboard.notify_keyval(

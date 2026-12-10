@@ -2651,13 +2651,16 @@ class ClipboardIndicator extends PanelMenu.Button {
         this._endQuickPasteTracking();
         return;
       }
-      if (readError) {
+      const keepSelectedText =
+        this._allowTextOnlyFallback &&
+        readError?.code === 'previous-text-unavailable';
+      if (readError && !keepSelectedText) {
         this._endQuickPasteTracking();
         if (readError.code === 'text-only-fallback-disabled')
           this._showNotification(
             readError.message,
             _(
-              'To keep only the text of your previous copy, enable “Paste even if the original formatting cannot be preserved” in Settings.',
+              'To prioritize the selected item, enable “Paste the selected item even if the previous copy cannot be restored” in Settings.',
             ),
             (notification) =>
               notification.addAction(_('Open Settings'), () => {
@@ -2711,13 +2714,15 @@ class ClipboardIndicator extends PanelMenu.Button {
             original,
             text: entry.text,
             changed: false,
-            keepClipboard: false,
+            keepClipboard: keepSelectedText,
             clipboardWriteAttempted: false,
           };
           try {
             if (this.menu.isOpen) this._suspendQuickPasteInput();
             this._quickPasteState.clipboardWriteAttempted = true;
             Clipboard.set_text(St.ClipboardType.CLIPBOARD, entry.text);
+            if (keepSelectedText && !commitSelection)
+              this._setCurrentClipboardEntry(entry, false);
             this._sendQuickPasteKeys(closeAfterPaste, shortcut);
           } catch (error) {
             this._finishQuickPaste(true);

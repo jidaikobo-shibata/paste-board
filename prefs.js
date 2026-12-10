@@ -242,7 +242,9 @@ export default class ClipboardHistoryPrefs extends ExtensionPreferences {
     addRow(pasteOnSelectionLabel, field_paste_on_selection);
     const fallback = new Gtk.Switch();
     const fallbackLabel = new Gtk.Label({
-      label: _('Paste even if the original formatting cannot be preserved'),
+      label: _(
+        'Paste the selected item even if the previous copy cannot be restored',
+      ),
       hexpand: true,
       halign: Gtk.Align.START,
     });
@@ -251,10 +253,10 @@ export default class ClipboardHistoryPrefs extends ExtensionPreferences {
       new Gtk.Label({
         label: [
           _(
-            'Turn this on if you cannot paste an item from the panel after copying formatted text.',
+            'Use this if Paste Board skips a paste after you copy text in another app.',
           ),
           _(
-            'Pinned, number-key, and paste-set pastes temporarily use the clipboard. A Writer heading can include text and formatting. Enabling this option lets the paste proceed, but only the original text will be available for your next paste. Image-only copies are always protected.',
+            'If the previous copy offers text, Paste Board restores that text when it can. Otherwise the selected text stays on the clipboard. Original formatting may be lost. Copies containing only images are protected.',
           ),
         ].join('\n\n'),
         wrap: true,

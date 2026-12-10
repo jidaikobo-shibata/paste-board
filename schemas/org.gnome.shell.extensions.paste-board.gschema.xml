@@ -92,7 +92,7 @@
 
     <key name="allow-text-only-fallback" type="b">
       <default>false</default>
-      <summary>Allow temporary pastes to restore only the original plain text</summary>
+      <summary>Prioritize the selected item if the previous text or formatting cannot be restored</summary>
     </key>
 
     <key name="path-completion" type="b">

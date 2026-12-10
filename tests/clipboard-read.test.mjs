@@ -110,14 +110,25 @@ async function main() {
         ...protectedRead,
         allowTextOnlyFallback,
       }),
-      undefined,
+      allowTextOnlyFallback ? 'previous-text-unavailable' : undefined,
       'Paste skipped because the previous clipboard contents could not be saved as text.',
     );
   const stalled = { get_mimetypes: () => ['text/plain'], transfer_async() {} };
   await reject(readClipboardText(stalled, 1, { limit: 8, timeoutMs: 10 }));
-  const cancelled = readClipboardText(stalled, 1, options);
+  await reject(
+    readClipboardText(stalled, 1, {
+      ...protectedRead,
+      allowTextOnlyFallback: true,
+      timeoutMs: 10,
+    }),
+    'previous-text-unavailable',
+  );
+  const cancelled = readClipboardText(stalled, 1, {
+    ...protectedRead,
+    allowTextOnlyFallback: true,
+  });
   cancelled.cancel();
-  await reject(cancelled);
+  await reject(cancelled, undefined);
   print(`Bounded clipboard reads: ${checks} checks passed`);
 }
 const loop = GLib.MainLoop.new(null, false);

@@ -37,6 +37,13 @@ export function readClipboardText(
       else resolve(text);
     };
     let readFailure = _('Could not read clipboard text.');
+    let hasTextTarget = false;
+    const unreadable = (error = new Error(readFailure)) => {
+      if (hasTextTarget && allowTextOnlyFallback)
+        error.code = 'previous-text-unavailable';
+      finish(error);
+    };
+    // An explicitly cancelled or superseded request must never start a paste.
     cancel = () => finish(new Error(readFailure));
     try {
       const types = selection.get_mimetypes(type) || [];
@@ -56,7 +63,7 @@ export function readClipboardText(
           types.includes(candidate),
         );
       if (!mime) {
-        if (requireRestorableText && types.length)
+        if ((requireRestorableText || allowTextOnlyFallback) && types.length)
           finish(
             new Error(
               _('Paste skipped to preserve non-text clipboard content.'),
@@ -65,9 +72,10 @@ export function readClipboardText(
         else finish(null);
         return;
       }
+      hasTextTarget = true;
       timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, () => {
         timer = null;
-        cancel();
+        unreadable();
         return GLib.SOURCE_REMOVE;
       });
       selection.transfer_async(
@@ -84,7 +92,7 @@ export function readClipboardText(
             if (bytes.length > limit) {
               const error = new Error(_('Copied text exceeds the size limit.'));
               error.code = 'size-limit';
-              finish(error);
+              unreadable(error);
               return;
             }
             if (bytes.includes(0)) throw new Error('Invalid clipboard text');
@@ -93,7 +101,7 @@ export function readClipboardText(
                 ? GLib.convert(bytes, 'UTF-8', 'ISO-8859-1')[0]
                 : bytes;
             const text = new TextDecoder('utf-8', { fatal: true }).decode(utf8);
-            if (mixed && !text.length) finish(new Error(readFailure));
+            if ((mixed || allowTextOnlyFallback) && !text.length) unreadable();
             else if (mixed && !allowTextOnlyFallback) {
               const error = new Error(
                 _(
@@ -104,12 +112,12 @@ export function readClipboardText(
               finish(error);
             } else finish(null, text);
           } catch {
-            finish(new Error(readFailure));
+            unreadable();
           }
         },
       );
     } catch {
-      cancel();
+      unreadable();
     }
   });
   return { promise, cancel: () => cancel() };
