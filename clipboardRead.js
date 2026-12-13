@@ -26,7 +26,6 @@ export function readClipboardText(
   const promise = new Promise((resolve, reject) => {
     let settled = false;
     let timer;
-    const output = Gio.MemoryOutputStream.new_resizable();
     const finish = (error, text = null) => {
       if (settled) return;
       settled = true;
@@ -53,17 +52,18 @@ export function readClipboardText(
         readFailure = _(
           'Paste skipped because the previous clipboard contents could not be saved as text.',
         );
-      const mime =
-        types.find(
-          (type) =>
-            /^text\/plain\s*;/i.test(type) &&
-            /;\s*charset\s*=\s*(?:utf-8|"utf-8")\s*(?:;|$)/i.test(type),
-        ) ||
-        ['UTF8_STRING', 'text/plain', 'STRING', 'TEXT'].find((candidate) =>
-          types.includes(candidate),
-        );
-      if (!mime) {
-        if ((requireRestorableText || allowTextOnlyFallback) && types.length)
+      const utf8Targets = types.filter(
+        (type) =>
+          /^text\/plain\s*;/i.test(type) &&
+          /;\s*charset\s*=\s*(?:utf-8|"utf-8")\s*(?:;|$)/i.test(type),
+      );
+      const aliases = ['UTF8_STRING', 'text/plain', 'STRING', 'TEXT'];
+      const candidates = [
+        ...new Set(utf8Targets),
+        ...aliases.filter((mime) => types.includes(mime)),
+      ];
+      if (!candidates.length) {
+        if (requireRestorableText && types.length)
           finish(
             new Error(
               _('Paste skipped to preserve non-text clipboard content.'),
@@ -78,44 +78,72 @@ export function readClipboardText(
         unreadable();
         return GLib.SOURCE_REMOVE;
       });
-      selection.transfer_async(
-        type,
-        mime,
-        limit + 1,
-        output,
-        cancellable,
-        (source, result) => {
-          try {
-            source.transfer_finish(result);
-            output.close(null);
-            const bytes = output.steal_as_bytes().get_data();
-            if (bytes.length > limit) {
-              const error = new Error(_('Copied text exceeds the size limit.'));
-              error.code = 'size-limit';
-              unreadable(error);
-              return;
-            }
-            if (bytes.includes(0)) throw new Error('Invalid clipboard text');
-            const utf8 =
-              mime === 'STRING'
-                ? GLib.convert(bytes, 'UTF-8', 'ISO-8859-1')[0]
-                : bytes;
-            const text = new TextDecoder('utf-8', { fatal: true }).decode(utf8);
-            if ((mixed || allowTextOnlyFallback) && !text.length) unreadable();
-            else if (mixed && !allowTextOnlyFallback) {
-              const error = new Error(
-                _(
-                  'Paste skipped to preserve the formatting of your previous copy.',
-                ),
-              );
-              error.code = 'text-only-fallback-disabled';
-              finish(error);
-            } else finish(null, text);
-          } catch {
-            unreadable();
-          }
-        },
-      );
+      // All formats share the original deadline and cancellation token.
+      let index = 0;
+      const tryNext = () => {
+        if (settled) return;
+        const mime = candidates[index++];
+        if (!mime) {
+          unreadable();
+          return;
+        }
+        const output = Gio.MemoryOutputStream.new_resizable();
+        try {
+          selection.transfer_async(
+            type,
+            mime,
+            limit + 1,
+            output,
+            cancellable,
+            (source, result) => {
+              let text;
+              try {
+                source.transfer_finish(result);
+                if (settled) return;
+                output.close(null);
+                const bytes = output.steal_as_bytes().get_data();
+                if (bytes.length > limit) {
+                  const error = new Error(
+                    _('Copied text exceeds the size limit.'),
+                  );
+                  error.code = 'size-limit';
+                  unreadable(error);
+                  return;
+                }
+                if (bytes.includes(0))
+                  throw new Error('Invalid clipboard text');
+                const decoded =
+                  mime === 'STRING'
+                    ? GLib.convert(bytes, 'UTF-8', 'ISO-8859-1')[0]
+                    : bytes;
+                text = new TextDecoder('utf-8', { fatal: true }).decode(
+                  decoded,
+                );
+              } catch {
+                tryNext();
+                return;
+              }
+              if (
+                !text.length &&
+                (index < candidates.length || mixed || allowTextOnlyFallback)
+              ) {
+                tryNext();
+              } else if (mixed && !allowTextOnlyFallback) {
+                const error = new Error(
+                  _(
+                    'Paste skipped to preserve the formatting of your previous copy.',
+                  ),
+                );
+                error.code = 'text-only-fallback-disabled';
+                finish(error);
+              } else finish(null, text);
+            },
+          );
+        } catch {
+          Promise.resolve().then(tryNext);
+        }
+      };
+      tryNext();
     } catch {
       unreadable();
     }

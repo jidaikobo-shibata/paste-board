@@ -256,7 +256,7 @@ export default class ClipboardHistoryPrefs extends ExtensionPreferences {
             'Use this if Paste Board skips a paste after you copy text in another app.',
           ),
           _(
-            'If the previous copy offers text, Paste Board restores that text when it can. Otherwise the selected text stays on the clipboard. Original formatting may be lost. Copies containing only images are protected.',
+            'If the previous copy offers text, Paste Board restores that text when it can. Otherwise the selected text stays on the clipboard. Original formatting may be lost. Pastes that preserve the clipboard leave image-only copies untouched. Selecting history with Enter or a click in an unpinned panel replaces the clipboard.',
           ),
         ].join('\n\n'),
         wrap: true,

@@ -102,6 +102,42 @@ async function main() {
       allowTextOnlyFallback: true,
     }),
   );
+  for (const allowTextOnlyFallback of [false, true]) {
+    const image = { get_mimetypes: () => ['image/png'] };
+    equal(
+      await readClipboardText(image, 1, { ...options, allowTextOnlyFallback })
+        .promise,
+      null,
+    );
+    await reject(
+      readClipboardText(image, 1, { ...protectedRead, allowTextOnlyFallback }),
+    );
+    for (const first of [new Uint8Array(), new Uint8Array([255]), null]) {
+      const tried = [];
+      const multi = {
+        get_mimetypes: () => ['text/plain', 'UTF8_STRING'],
+        transfer_finish: () => true,
+        transfer_async(type, mime, size, output, cancellable, callback) {
+          tried.push(mime);
+          const bytes =
+            mime === 'UTF8_STRING'
+              ? first
+              : new TextEncoder().encode('original');
+          if (!bytes) throw Error('Unavailable target');
+          output.write_all(bytes, null);
+          callback(this, {});
+        },
+      };
+      equal(
+        await readClipboardText(multi, 1, {
+          ...protectedRead,
+          allowTextOnlyFallback,
+        }).promise,
+        'original',
+      );
+      equal(tried.join(','), 'UTF8_STRING,text/plain');
+    }
+  }
   const empty = selection(new Uint8Array());
   empty.get_mimetypes = () => ['text/plain;charset=utf-8', 'text/html'];
   for (const allowTextOnlyFallback of [false, true])

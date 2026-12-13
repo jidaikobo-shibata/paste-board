@@ -1180,8 +1180,8 @@ msgstr "ほかのアプリでコピーした後、パネルで選んだ項目を
 msgid "About clipboard formats"
 msgstr "クリップボードの形式について"
 
-msgid "If the previous copy offers text, Paste Board restores that text when it can. Otherwise the selected text stays on the clipboard. Original formatting may be lost. Copies containing only images are protected."
-msgstr "直前のコピーがテキスト形式を提示していれば、読み取れた本文を貼り付け後に戻します。読み取れなければ、選んだ文字列がクリップボードに残ります。元の書式は失われることがあります。画像だけのコピーは保護します。"
+msgid "If the previous copy offers text, Paste Board restores that text when it can. Otherwise the selected text stays on the clipboard. Original formatting may be lost. Pastes that preserve the clipboard leave image-only copies untouched. Selecting history with Enter or a click in an unpinned panel replaces the clipboard."
+msgstr "直前のコピーがテキスト形式を提示していれば、読み取れた本文を貼り付け後に戻します。読み取れなければ、選んだ文字列がクリップボードに残ります。元の書式は失われることがあります。クリップボードを保持する貼り付けでは、画像だけのコピーも保護します。固定していないパネルで履歴をEnterまたはクリックで選ぶと、クリップボードを入れ替えます。"
 
 msgid "Paste skipped to preserve the formatting of your previous copy."
 msgstr "直前にコピーした内容の書式を保持できないため、貼り付けを見送りました。"
