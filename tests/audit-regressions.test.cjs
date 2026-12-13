@@ -104,6 +104,25 @@ test('initial display and private-mode transitions preserve the clipboard', () =
   assert.equal(owner._clipboardQueryEpoch, 3);
 });
 
+test('restoring and deleting current history preserve the PRIMARY selection', () => {
+  const writes = [];
+  const [owner] = instance(
+    [
+      '_setCurrentClipboardEntry',
+      '_clearCurrentClipboardEntry',
+      '_setClipboardText',
+    ],
+    clipboardGlobals(writes),
+  );
+  owner._updateButtonText = noop;
+  owner._setCurrentClipboardEntry({ type: 1, text: 'saved' }, true);
+  owner._clearCurrentClipboardEntry(true);
+  assert.deepEqual(writes, [
+    [1, 'saved'],
+    [1, ''],
+  ]);
+});
+
 test('hiding the top bar suppresses the arrow and restores the button style on exit', () => {
   const [owner, context] = instance(['_updateTopbarLayout'], {
     TOPBAR_DISPLAY_MODE: 3,
@@ -2034,7 +2053,14 @@ test('command output uses the application keys captured before execution', async
   assert.equal(paste[0][1].pasteShortcut.keyval, 121);
 });
 
-for (const phase of ['release', 'write', 'inject', 'restore', 'resume']) {
+for (const phase of [
+  'release',
+  'write',
+  'inject',
+  'inject-after-image',
+  'restore',
+  'resume',
+]) {
   test(`quick paste releases paste state after a ${phase} failure`, () => {
     const writes = [],
       timers = [],
@@ -2053,7 +2079,8 @@ for (const phase of ['release', 'write', 'inject', 'restore', 'resume']) {
         global: { display: { focus_window: target } },
         St: { ClipboardType: { CLIPBOARD: 1 } },
         Clipboard: {
-          get_text: (_, cb) => cb(null, 'original'),
+          get_text: (_, cb) =>
+            cb(null, phase === 'inject-after-image' ? null : 'original'),
           set_text: (_, text) => {
             writes.push(text);
             if (
@@ -2090,8 +2117,9 @@ for (const phase of ['release', 'write', 'inject', 'restore', 'resume']) {
         assert.fail('Post-paste key sent after restoration failure'),
       _keepMenuOpen: phase === 'restore' || phase === 'resume',
       _sendKeyCodes: () => {
-        if (phase === 'inject') throw Error(phase);
+        if (phase.startsWith('inject')) throw Error(phase);
       },
+      _queryClipboard: () => assert.equal(phase, 'inject-after-image'),
       _moveEntryFirst: () => assert.fail('Failed paste promoted history'),
       _setCurrentClipboardEntry: () =>
         assert.fail('Failed paste kept clipboard'),
@@ -2103,7 +2131,14 @@ for (const phase of ['release', 'write', 'inject', 'restore', 'resume']) {
       timers.shift()();
       timers.shift()();
     }
-    assert.deepEqual(writes, phase === 'release' ? [] : ['chosen', 'original']);
+    assert.deepEqual(
+      writes,
+      phase === 'release'
+        ? []
+        : phase === 'inject-after-image'
+          ? ['chosen']
+          : ['chosen', 'original'],
+    );
     assert.equal(resumed, true);
     assert.equal(owner._quickPasteRestoring, false);
     assert.equal(owner._quickPasteBusy, false);

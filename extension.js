@@ -2673,10 +2673,11 @@ class ClipboardIndicator extends PanelMenu.Button {
         else this._showNotification(readError.message, '');
         return;
       }
-      // A new login can have saved history but no current text selection.
-      // Treat an absent text clipboard as empty instead of rejecting every paste.
-      original ??= '';
-      if (!textFitsLimit(original) || !textFitsLimit(entry.text)) {
+      // A null read has no restorable text (including an explicitly replaced image).
+      if (
+        (original != null && !textFitsLimit(original)) ||
+        !textFitsLimit(entry.text)
+      ) {
         this._endQuickPasteTracking();
         this._showNotification(_('Copied text exceeds the size limit.'), '');
         return;
@@ -2717,18 +2718,24 @@ class ClipboardIndicator extends PanelMenu.Button {
             keepClipboard: keepSelectedText,
             clipboardWriteAttempted: false,
           };
+          let wroteSelection = false;
           try {
             if (this.menu.isOpen) this._suspendQuickPasteInput();
             this._quickPasteState.clipboardWriteAttempted = true;
             Clipboard.set_text(St.ClipboardType.CLIPBOARD, entry.text);
+            wroteSelection = true;
             if (keepSelectedText && !commitSelection)
               this._setCurrentClipboardEntry(entry, false);
             this._sendQuickPasteKeys(closeAfterPaste, shortcut);
           } catch (error) {
+            if (wroteSelection && original == null)
+              this._pendingClipboardCopy = true;
             this._finishQuickPaste(true);
             this._showNotification(_('Could not paste'), error.message);
             return GLib.SOURCE_REMOVE;
           }
+          // A successful temporary paste into a previously empty clipboard clears it again.
+          this._quickPasteState.original ??= '';
           if (
             keepSelectedText &&
             this.settings.get_boolean(SettingsFields.SHOW_FALLBACK_BUBBLE)
@@ -2997,6 +3004,7 @@ class ClipboardIndicator extends PanelMenu.Button {
       try {
         if (
           state.clipboardWriteAttempted &&
+          state.original != null &&
           !state.changed &&
           !state.keepClipboard
         ) {
@@ -3503,7 +3511,6 @@ class ClipboardIndicator extends PanelMenu.Button {
     this._quickPasteRestoring = true;
     try {
       Clipboard.set_text(St.ClipboardType.CLIPBOARD, text);
-      Clipboard.set_text(St.ClipboardType.PRIMARY, text);
     } finally {
       this._quickPasteRestoring = false;
     }

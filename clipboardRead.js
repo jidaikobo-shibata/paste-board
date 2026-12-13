@@ -10,6 +10,14 @@ export const isPlainTextTarget = (type) =>
   utf8Plain(type) ||
   ['text/plain', 'UTF8_STRING', 'TEXT', 'STRING'].includes(type);
 
+const fileTransferTypes = new Set([
+  'text/uri-list',
+  'x-special/gnome-copied-files',
+  'application/vnd.portal.filetransfer',
+  'application/vnd.portal.files',
+  'application/x-kde-cutselection',
+]);
+
 // Mutter enforces the transfer bound before a clipboard owner can fill memory.
 export function readClipboardText(
   selection,
@@ -46,6 +54,17 @@ export function readClipboardText(
     cancel = () => finish(new Error(readFailure));
     try {
       const types = selection.get_mimetypes(type) || [];
+      if (
+        requireRestorableText &&
+        types.some((mime) =>
+          fileTransferTypes.has(mime.split(';', 1)[0].trim().toLowerCase()),
+        )
+      ) {
+        finish(
+          new Error(_('Paste skipped to preserve files on the clipboard.')),
+        );
+        return;
+      }
       const mixed =
         requireRestorableText && types.some((type) => !isPlainTextTarget(type));
       if (mixed)

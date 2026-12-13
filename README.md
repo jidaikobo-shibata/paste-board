@@ -49,7 +49,7 @@ successive form fields.
 Selecting an unpinned history item with Enter or a click moves it to the top
 and updates the clipboard. Pinned pastes, number shortcuts, and pastes from
 sets preserve the history order and clipboard text. If the clipboard contains
-formatting or other non-text data, these pastes are skipped by default. Enable the paste fallback in preferences to restore just the original text. If an app offers text but it cannot be read, the selected item stays on the clipboard. Image-only copies remain protected.
+formatting or other non-text data, these pastes are skipped by default. Enable the paste fallback in preferences to restore just the original text. If an app offers text but it cannot be read, the selected item stays on the clipboard. These pastes also protect image-only copies and file transfers, even when the file manager offers a text path.
 
 Preferences let you customize application-specific paste shortcuts or make Enter
 and clicks copy only.

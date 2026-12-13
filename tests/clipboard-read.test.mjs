@@ -138,6 +138,37 @@ async function main() {
       equal(tried.join(','), 'UTF8_STRING,text/plain');
     }
   }
+  for (const fileType of [
+    'text/uri-list',
+    'Text/Uri-List; charset=UTF-8',
+    'x-special/gnome-copied-files',
+    'application/vnd.portal.filetransfer',
+    'application/vnd.portal.files',
+    'application/x-kde-cutselection',
+  ]) {
+    for (const allowTextOnlyFallback of [false, true]) {
+      const source = selection(
+        new TextEncoder().encode('/tmp/a'),
+        'text/plain',
+      );
+      source.get_mimetypes = () => ['text/plain', fileType];
+      await reject(
+        readClipboardText(source, 1, {
+          ...protectedRead,
+          allowTextOnlyFallback,
+        }),
+        undefined,
+        'Paste skipped to preserve files on the clipboard.',
+      );
+      equal(
+        await readClipboardText(source, 1, {
+          ...options,
+          allowTextOnlyFallback,
+        }).promise,
+        '/tmp/a',
+      );
+    }
+  }
   const empty = selection(new Uint8Array());
   empty.get_mimetypes = () => ['text/plain;charset=utf-8', 'text/html'];
   for (const allowTextOnlyFallback of [false, true])
