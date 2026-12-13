@@ -85,14 +85,26 @@ export class CopyFeedback {
         );
       }
     }
+    if (mode === 2 || mode === 5) this._showBubble(_('Copied!'));
+    this._scheduleClear(mode === 3 ? 350 : 800);
+  }
+
+  showFallbackPaste() {
+    if (this._destroyed) return;
+    this.clear();
+    this._showBubble(_('Fallback paste'));
+    this._scheduleClear(800);
+  }
+
+  _showBubble(text) {
     const anchor =
       [this.icon, this.previewLabel].find(
         (actor) => actor.visible && actor.mapped,
       ) ?? Main.panel;
     const monitor = Main.layoutManager.findMonitorForActor(anchor);
-    if ((mode === 2 || mode === 5) && monitor && anchor.mapped) {
+    if (monitor && anchor.mapped) {
       this._copyBubble = new St.Label({
-        text: _('Copied!'),
+        text,
         style_class: 'ci-copy-bubble',
         reactive: false,
         can_focus: false,
@@ -131,9 +143,12 @@ export class CopyFeedback {
       }
       this._copyBubble.set_size(width, height);
     }
+  }
+
+  _scheduleClear(delay) {
     this._copyHighlightTimer = GLib.timeout_add(
       GLib.PRIORITY_DEFAULT,
-      mode === 3 ? 350 : 800,
+      delay,
       () => {
         this._copyHighlightTimer = undefined;
         this.clear();

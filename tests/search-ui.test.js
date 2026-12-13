@@ -350,6 +350,10 @@ export default class extends Extension {
       (await clipboard()) === 'server manual',
       'Unreadable previous text displaced the selected item after paste',
     );
+    assert(
+      owner._copyFeedback._copyBubble?.text === 'Fallback paste',
+      'Missing bubble after fallback paste',
+    );
     owner.settings.set_boolean('allow-text-only-fallback', false);
     St.Clipboard.get_default().set_text(
       St.ClipboardType.CLIPBOARD,

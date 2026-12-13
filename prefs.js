@@ -278,6 +278,23 @@ export default class ClipboardHistoryPrefs extends ExtensionPreferences {
       [_('About clipboard formats')],
     );
     addRow(fallbackLabel, fallback, help);
+    const fallbackBubble = new Gtk.CheckButton({
+      label: _('Show a bubble on fallback paste'),
+      margin_start: 18,
+    });
+    settings.bind(
+      Fields.SHOW_FALLBACK_BUBBLE,
+      fallbackBubble,
+      'active',
+      Gio.SettingsBindFlags.DEFAULT,
+    );
+    settings.bind(
+      Fields.ALLOW_TEXT_ONLY_FALLBACK,
+      fallbackBubble,
+      'sensitive',
+      Gio.SettingsBindFlags.GET,
+    );
+    addRow(null, fallbackBubble);
     addRow(processPrimarySelection, field_process_primary_selection);
     addRow(displayModeLabel, field_display_mode);
     addRow(disableDownArrowLabel, field_disable_down_arrow);

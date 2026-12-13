@@ -2729,6 +2729,11 @@ class ClipboardIndicator extends PanelMenu.Button {
             this._showNotification(_('Could not paste'), error.message);
             return GLib.SOURCE_REMOVE;
           }
+          if (
+            keepSelectedText &&
+            this.settings.get_boolean(SettingsFields.SHOW_FALLBACK_BUBBLE)
+          )
+            this._copyFeedback.showFallbackPaste();
           if (commitSelection && !entry.pasteSetItem) {
             this._quickPasteState.keepClipboard = true;
             this._moveEntryFirst(entry);

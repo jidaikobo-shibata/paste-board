@@ -1143,3 +1143,11 @@ msgstr ""
 
 msgid "Show more paths"
 msgstr ""
+
+#: copyFeedback.js
+msgid "Fallback paste"
+msgstr ""
+
+#: prefs.js
+msgid "Show a bubble on fallback paste"
+msgstr ""

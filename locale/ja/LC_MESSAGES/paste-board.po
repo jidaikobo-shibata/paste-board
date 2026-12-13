@@ -1212,3 +1212,11 @@ msgstr "一致するパスはありません"
 
 msgid "Show more paths"
 msgstr "さらに表示"
+
+#: copyFeedback.js
+msgid "Fallback paste"
+msgstr "Fallback paste"
+
+#: prefs.js
+msgid "Show a bubble on fallback paste"
+msgstr "救済貼り付け時に吹き出しを表示"
