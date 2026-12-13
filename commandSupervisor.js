@@ -75,9 +75,7 @@ async function supervise(limit, argv) {
     if (output.includes(0)) throw Error('nul-output');
     let text;
     try {
-      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-        output,
-      );
+      text = new TextDecoder('utf-8', { fatal: true }).decode(output);
     } catch {
       throw Error('invalid-utf8');
     }

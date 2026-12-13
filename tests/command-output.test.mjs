@@ -35,6 +35,14 @@ async function main() {
       .promise,
     'text\n\n',
   );
+  for (const trimTrailingNewlines of [true, false])
+    equal(
+      await executeCommand("printf '%s' '\uFEFFA'", { trimTrailingNewlines })
+        .promise,
+      '\uFEFFA',
+    );
+  equal(await runCommand("printf 'a\\r\\r\\n\\n'").promise, 'a\r');
+  equal(await runCommand("printf 'a\\n\\r'").promise, 'a\n\r');
   equal(await runCommand("printf 'a\\r\\n\\r\\n'").promise, 'a');
   equal(
     await runCommand("printf '%s' '$(date) $HOME * ~ |'").promise,

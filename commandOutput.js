@@ -7,6 +7,15 @@ const SUPERVISOR = GLib.build_filenamev([
   'commandSupervisor.js',
 ]);
 
+function stripTrailingNewlines(text) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '\n') {
+    end--;
+    if (text[end - 1] === '\r') end--;
+  }
+  return text.slice(0, end);
+}
+
 // Direct argument passing is the default; shell interpretation requires explicit Bash mode.
 export function runCommand(
   command,
@@ -123,7 +132,7 @@ export function runCommand(
           if (!self.get_successful() || typeof response.text !== 'string')
             throw new Error(_('Command supervision failed.'));
           let text = response.text;
-          if (trimTrailingNewlines) text = text.replace(/(?:\r?\n)+$/, '');
+          if (trimTrailingNewlines) text = stripTrailingNewlines(text);
           if (!text && !allowEmptyOutput)
             throw new Error(
               _('The command produced no output; nothing was pasted.'),

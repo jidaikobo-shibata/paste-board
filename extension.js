@@ -2736,11 +2736,6 @@ class ClipboardIndicator extends PanelMenu.Button {
           }
           // A successful temporary paste into a previously empty clipboard clears it again.
           this._quickPasteState.original ??= '';
-          if (
-            keepSelectedText &&
-            this.settings.get_boolean(SettingsFields.SHOW_FALLBACK_BUBBLE)
-          )
-            this._copyFeedback.showFallbackPaste();
           if (commitSelection && !entry.pasteSetItem) {
             this._quickPasteState.keepClipboard = true;
             this._moveEntryFirst(entry);
@@ -2770,6 +2765,16 @@ class ClipboardIndicator extends PanelMenu.Button {
               return GLib.SOURCE_REMOVE;
             },
           );
+          if (keepSelectedText) {
+            try {
+              if (
+                this.settings.get_boolean(SettingsFields.SHOW_FALLBACK_BUBBLE)
+              )
+                this._copyFeedback.showFallbackPaste();
+            } catch (error) {
+              console.error(error);
+            }
+          }
           return GLib.SOURCE_REMOVE;
         },
       );

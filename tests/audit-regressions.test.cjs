@@ -569,6 +569,51 @@ test('paste restores custom-set and numeric selections while retaining explicit 
         }
 });
 
+test('a failed fallback bubble leaves the selected paste and cleanup intact', () => {
+  const timers = [],
+    writes = [],
+    sent = [],
+    errors = [];
+  const [owner] = instance(
+    ['_quickPaste', '_finishQuickPaste', '_endQuickPasteTracking'],
+    {
+      DS: { TYPE_TEXT: 1 },
+      global: { display: { focus_window: {} } },
+      St: { ClipboardType: { CLIPBOARD: 1 } },
+      Clipboard: { set_text: (_, text) => writes.push(text) },
+      GLib: { timeout_add: (_, ms, fn) => timers.push(fn) },
+      SettingsFields: { SHOW_FALLBACK_BUBBLE: 'bubble' },
+      console: { error: (error) => errors.push(error.message) },
+    },
+  );
+  Object.assign(owner, {
+    menu: { isOpen: true },
+    _allowTextOnlyFallback: true,
+    settings: { get_boolean: () => true },
+    _copyFeedback: {
+      showFallbackPaste() {
+        throw Error('bubble failed');
+      },
+    },
+    _readClipboard: (_, cb) =>
+      cb(null, null, { code: 'previous-text-unavailable' }),
+    _quickPasteKeysAreHeld: () => false,
+    _suspendQuickPasteInput: noop,
+    _resumeQuickPasteInput: noop,
+    _setCurrentClipboardEntry: noop,
+    _sendQuickPasteKeys: () => sent.push(writes.at(-1)),
+  });
+  for (const text of ['first', 'second']) {
+    owner._quickPaste({ type: 1, text });
+    while (timers.length) timers.shift()();
+    assert.equal(owner._quickPasteBusy, false);
+    assert.equal(owner._quickPasteState, undefined);
+  }
+  assert.deepEqual(writes, ['first', 'second']);
+  assert.deepEqual(sent, writes);
+  assert.deepEqual(errors, ['bubble failed', 'bubble failed']);
+});
+
 function commandFixture() {
   let resolve, reject;
   let cancelled = 0;
