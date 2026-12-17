@@ -53,6 +53,7 @@ export function publishSecret(entry, script, token) {
   const done = write();
   return {
     client,
+    token,
     done,
     stop() {
       cancel.cancel();

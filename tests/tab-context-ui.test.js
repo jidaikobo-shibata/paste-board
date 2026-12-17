@@ -277,10 +277,7 @@ export default class extends Extension {
     await delay(150);
     pointer.notify_absolute_motion(GLib.get_monotonic_time(), 100, 700);
     await delay(100);
-    for (const label of [
-      'Empty history (keep clipboard)',
-      'Open preferences',
-    ]) {
+    for (const label of ['Empty history', 'Open preferences']) {
       const control = descendants(owner._footerActions).find(
         (actor) => actor.accessible_name === _(label),
       );

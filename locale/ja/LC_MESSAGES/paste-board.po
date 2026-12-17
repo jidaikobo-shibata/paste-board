@@ -712,8 +712,8 @@ msgid "Generated tabs cannot be emptied"
 msgstr "コマンド生成タブは空にできません"
 
 #: extension.js:3253
-msgid "Empty history (keep clipboard)"
-msgstr "履歴を空にする（クリップボードは保持）"
+msgid "Empty history"
+msgstr "履歴を空にする"
 
 #: extension.js:3254
 msgid "Empty this paste set"
@@ -1252,3 +1252,6 @@ msgstr "残り%d分%d秒"
 #, javascript-format
 msgid "%d sec left"
 msgstr "残り%d秒"
+
+msgid "The confidential item on the clipboard will also be cleared. Paste sets will be kept."
+msgstr "現在クリップボードにある機密項目も消去します。ペーストセットは保持します。"

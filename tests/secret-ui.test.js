@@ -86,8 +86,8 @@ export default class extends Extension {
     await delay(500);
     target.activate(global.get_current_time());
     await delay(500);
-    await wait(() => owner._secretSection._getMenuItems().length === 1);
-    const row = owner._secretSection._getMenuItems()[0];
+    await wait(() => owner._secretRows.length === 1);
+    let row = owner._secretRows[0];
     assert(
       row.entry.text === 'synthetic confidential copy' &&
         !row.accessible_name.includes('synthetic'),
@@ -121,10 +121,12 @@ export default class extends Extension {
       () => read(root + '/generated-pasted') === 'synthetic confidential copy',
     );
     await wait(() => !owner._quickPasteBusy);
-    assert(owner._hasClipboardToken(row.entry.token), 'Mark lost during paste');
     assert(
-      owner._secretSection._getMenuItems().length === 1 &&
-        !owner.entries.last(),
+      owner._hasClipboardToken(row.entry.transfer.token),
+      'Mark lost during paste',
+    );
+    assert(
+      owner._secretRows.length === 1 && !owner.entries.last(),
       'Own copy was recorded',
     );
     const marker = Gio.MemoryOutputStream.new_resizable();
@@ -151,13 +153,116 @@ export default class extends Extension {
       'Replayed marker must contain secret',
     );
 
+    const clipboard = () =>
+      new Promise((resolve) =>
+        St.Clipboard.get_default().get_text(
+          St.ClipboardType.CLIPBOARD,
+          (_, value) => resolve(value),
+        ),
+      );
+    const confirmDetail = () => {
+      const confirm = owner._confirmPanelAction;
+      let detail;
+      owner._confirmPanelAction = (_title, _message, text) => {
+        detail = text;
+      };
+      try {
+        owner._confirmRemoveAll();
+      } finally {
+        owner._confirmPanelAction = confirm;
+      }
+      return detail;
+    };
+    assert(
+      confirmDetail() ===
+        _(
+          'The confidential item on the clipboard will also be cleared. Paste sets will be kept.',
+        ),
+      'Owned secret clear warning',
+    );
+    owner._clearHistory();
+    assert(
+      !(await clipboard()) && !owner._secretRows.length,
+      'Confirmed clear left the owned confidential copy',
+    );
+    owner._clipboardOwnerSince = GLib.get_monotonic_time();
+    owner._rememberSecret(
+      'synthetic confidential copy',
+      owner._clipboardGeneration,
+    );
+    row = owner._secretRows[0];
+    St.Clipboard.get_default().set_text(
+      St.ClipboardType.CLIPBOARD,
+      'new ordinary copy',
+    );
+    await wait(() => owner.entries.last()?.text === 'new ordinary copy');
+    assert(
+      confirmDetail() === _('The clipboard and paste sets will be kept.'),
+      'Ordinary clipboard clear warning',
+    );
+    owner.settings.set_int('quick-paste-modifiers', 8);
+    owner.menu.open();
+    await delay(150);
+    const assertOrder = () => {
+      const [first, second] = owner._visiblePasteCandidates();
+      assert(
+        first?.entry.text === 'new ordinary copy' &&
+          second === row &&
+          first.shortcutLabel.text === '1' &&
+          second.shortcutLabel.text === '2',
+        'Mixed history and keyboard shortcuts must use the displayed copy order',
+      );
+    };
+    assertOrder();
+    owner.searchEntry.set_text('ordinary');
+    owner.searchEntry.set_text('');
+    assertOrder();
+
+    const pasteAtExpiry = async (candidate, newerCopy) => {
+      if (!owner.menu.isOpen) owner.menu.open();
+      await delay(120);
+      const send = owner._sendQuickPasteKeys;
+      owner._sendQuickPasteKeys = function (...args) {
+        send.apply(this, args);
+        if (newerCopy)
+          St.Clipboard.get_default().set_text(
+            St.ClipboardType.CLIPBOARD,
+            newerCopy,
+          );
+        GLib.timeout_add(0, 30, () => {
+          owner._forgetSecret(candidate);
+          return GLib.SOURCE_REMOVE;
+        });
+      };
+      try {
+        owner._activatePasteEntry(candidate.entry);
+        await wait(() => !owner._quickPasteBusy && !candidate.entry.text);
+      } finally {
+        owner._sendQuickPasteKeys = send;
+      }
+    };
+    await pasteAtExpiry(row, null);
+    assert(
+      (await clipboard()) === 'new ordinary copy',
+      'Expiry lost the previous ordinary clipboard',
+    );
+    owner._clipboardOwnerSince = GLib.get_monotonic_time();
+    owner._rememberSecret(
+      'second synthetic confidential copy',
+      owner._clipboardGeneration,
+    );
+    await pasteAtExpiry(owner._secretRows[0], 'newer external copy');
+    assert(
+      (await clipboard()) === 'newer external copy',
+      'Expiry replaced an intervening copy',
+    );
     St.Clipboard.get_default().set_text(
       St.ClipboardType.CLIPBOARD,
       'new ordinary copy',
     );
     await wait(() => owner.entries.last()?.text === 'new ordinary copy');
     owner.settings.set_boolean('temporary-secrets', false);
-    await wait(() => !owner._secretSection._getMenuItems().length);
+    await wait(() => !owner._secretRows.length);
     assert(!row.entry.text, 'Revoked entry retained its text');
     const current = await new Promise((resolve) =>
       St.Clipboard.get_default().get_text(
@@ -193,7 +298,7 @@ export default class extends Extension {
       this.keyboard.notify_key(GLib.get_monotonic_time(), 42, state);
     await wait(() => owner._markedOwner);
     await delay(150);
-    assert(!owner._secretSection._getMenuItems().length, 'Retention disabled');
+    assert(!owner._secretRows.length, 'Retention disabled');
     this.target.force_exit();
     await delay(450);
     assert(
@@ -210,9 +315,9 @@ export default class extends Extension {
     owner.settings.set_int('secret-retention-minutes', 3);
     owner._clipboardOwnerSince = GLib.get_monotonic_time() - 179800 * 1000;
     owner._rememberSecret('dummy near expiry', generation);
-    const nearExpiry = owner._secretSection._getMenuItems()[0];
+    const nearExpiry = owner._secretRows[0];
     assert(nearExpiry, 'Near-expiry item missing');
-    await wait(() => !owner._secretSection._getMenuItems().length);
+    await wait(() => !owner._secretRows.length);
     assert(!nearExpiry.entry.text, 'Expiry did not release the text');
   }
 }
