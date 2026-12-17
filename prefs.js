@@ -8,6 +8,7 @@ import Pango from 'gi://Pango';
 
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import { MAX_SECRET_MINUTES } from './secretClipboard.js';
 import Fields from './settingsFields.js';
 import { modifierLabel } from './shortcutModifiers.js';
 import { addApplicationPastePreferences } from './appPastePrefs.js';
@@ -240,7 +241,7 @@ export default class ClipboardHistoryPrefs extends ExtensionPreferences {
     );
     const temporarySecrets = new Gtk.Switch();
     const secretLabel = new Gtk.Label({
-      label: _('Keep confidential copies masked for 90 seconds'),
+      label: _('Temporarily keep confidential copies'),
       xalign: 0,
       hexpand: true,
       wrap: true,
@@ -256,6 +257,28 @@ export default class ClipboardHistoryPrefs extends ExtensionPreferences {
       'active',
       Gio.SettingsBindFlags.DEFAULT,
     );
+    const durationLabel = new Gtk.Label({
+      label: _('Confidential item retention (minutes)'),
+    });
+    const duration = Gtk.SpinButton.new_with_range(1, MAX_SECRET_MINUTES, 1);
+    duration.set_numeric(true);
+    duration.set_tooltip_text(
+      _('How long a new copy is available to paste from Paste Board.'),
+    );
+    addRow(durationLabel, duration);
+    settings.bind(
+      Fields.SECRET_MINUTES,
+      duration,
+      'value',
+      Gio.SettingsBindFlags.NO_SENSITIVITY,
+    );
+    for (const widget of [durationLabel, duration])
+      temporarySecrets.bind_property(
+        'active',
+        widget,
+        'sensitive',
+        GObject.BindingFlags.SYNC_CREATE,
+      );
     addRow(stripTextLabel, field_strip_text);
     addRow(pasteOnSelectionLabel, field_paste_on_selection);
     const fallback = new Gtk.Switch();

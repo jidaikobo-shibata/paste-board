@@ -1227,8 +1227,8 @@ msgstr "クリップボードのファイル転送を保持するため、貼り
 msgid "Confidential item"
 msgstr "機密項目"
 
-msgid "Keep confidential copies masked for 90 seconds"
-msgstr "機密扱いのコピーを伏せ字で90秒間保持する"
+msgid "Temporarily keep confidential copies"
+msgstr "機密項目を一時的に保持する"
 
 msgid "When off, confidential copies are excluded from history."
 msgstr "オフにすると、機密扱いのコピーを履歴から除外します。"
@@ -1238,3 +1238,17 @@ msgstr "クリップボードの機密項目を保護するため、貼り付け
 
 msgid "Could not provide the confidential item to the application."
 msgstr "機密項目を貼り付け先に渡せませんでした。"
+
+msgid "Confidential item retention (minutes)"
+msgstr "機密項目の保持時間（分）"
+
+msgid "How long a new copy is available to paste from Paste Board."
+msgstr "コピーしてから、Paste Boardで貼り付けられる時間です。"
+
+#, javascript-format
+msgid "%d min %d sec left"
+msgstr "残り%d分%d秒"
+
+#, javascript-format
+msgid "%d sec left"
+msgstr "残り%d秒"

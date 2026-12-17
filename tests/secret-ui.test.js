@@ -42,6 +42,7 @@ export default class extends Extension {
       'paste-board@jidaikobo.shibata',
     );
     const owner = extension.stateObj.clipboardIndicator;
+    const { _, format } = await import('file://' + extension.path + '/i18n.js');
     const root = GLib.get_user_cache_dir();
     const wait = async (predicate) => {
       for (let i = 0; i < 100; i++) {
@@ -93,7 +94,20 @@ export default class extends Extension {
       'Masked capture',
     );
     assert(!owner.entries.last(), 'Confidential copy in persistent history');
+    assert(!owner._secretCountdownTimer, 'Countdown while closed');
     owner.menu.open();
+    await wait(() => owner._secretCountdownTimer && row.countdown.text);
+    row.grab_key_focus();
+    assert(
+      row.get_accessible().get_description(),
+      'Remaining time is available on focus',
+    );
+    const initial = row.countdown.text;
+    await wait(() => row.countdown.text !== initial);
+    assert(
+      owner._secretTimeLeft(42000000, 0) === format(_('%d sec left'), 42),
+      'Seconds-only countdown',
+    );
     owner.searchEntry.set_text('synthetic');
     await delay(80);
     assert(
@@ -189,7 +203,12 @@ export default class extends Extension {
     this.target = null;
     owner.settings.set_boolean('temporary-secrets', true);
     const generation = owner._clipboardGeneration;
-    owner._clipboardOwnerSince = GLib.get_monotonic_time() - 89800 * 1000;
+    assert(
+      owner.settings.get_int('secret-retention-minutes') === 2,
+      'Default retention',
+    );
+    owner.settings.set_int('secret-retention-minutes', 3);
+    owner._clipboardOwnerSince = GLib.get_monotonic_time() - 179800 * 1000;
     owner._rememberSecret('dummy near expiry', generation);
     const nearExpiry = owner._secretSection._getMenuItems()[0];
     assert(nearExpiry, 'Near-expiry item missing');

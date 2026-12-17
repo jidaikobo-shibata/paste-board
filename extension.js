@@ -1,4 +1,4 @@
-import { SECRET_HINT, SECRET_LIFETIME_MS } from './secretClipboard.js';
+import { SECRET_HINT } from './secretClipboard.js';
 import { publishSecret } from './secretTransfer.js';
 import { _, format } from './i18n.js';
 import Clutter from 'gi://Clutter';
@@ -131,6 +131,7 @@ class ClipboardIndicator extends PanelMenu.Button {
 
   destroy() {
     this._destroyed = true;
+    this._syncSecretCountdown();
     this._forgetSecrets?.();
     this._pathExplorer?.stop();
     this._cancelPreviewPriorityUpdate();
@@ -315,6 +316,9 @@ class ClipboardIndicator extends PanelMenu.Button {
       overlay_scrollbars: true,
     });
     this._secretSection = new PopupMenu.PopupMenuSection();
+    this._secretSection.actor.connect('notify::mapped', () =>
+      this._syncSecretCountdown(),
+    );
     const historyBox = new St.BoxLayout({
       orientation: Clutter.Orientation.VERTICAL,
     });
@@ -3863,13 +3867,50 @@ class ClipboardIndicator extends PanelMenu.Button {
     entry.transfer?.stop();
     entry.transfer = null;
     row.destroy();
+    this._syncSecretCountdown();
     this._updateCandidateNumbers();
+  }
+
+  _secretTimeLeft(deadline, now) {
+    const seconds = Math.max(0, Math.ceil((deadline - now) / 1_000_000));
+    return seconds >= 60
+      ? format(_('%d min %d sec left'), Math.floor(seconds / 60), seconds % 60)
+      : format(_('%d sec left'), seconds);
+  }
+
+  _syncSecretCountdown() {
+    const rows =
+      this._destroyed || !this._secretSection?.actor.mapped
+        ? []
+        : this._secretSection._getMenuItems();
+    if (!rows.length) {
+      if (this._secretCountdownTimer)
+        GLib.Source.remove(this._secretCountdownTimer);
+      this._secretCountdownTimer = 0;
+      return;
+    }
+    const update = () => {
+      const now = GLib.get_monotonic_time();
+      for (const row of this._secretSection._getMenuItems()) {
+        const text = this._secretTimeLeft(row.entry.deadline, now);
+        if (row.countdown.text !== text) row.countdown.text = text;
+      }
+      return GLib.SOURCE_CONTINUE;
+    };
+    update();
+    this._secretCountdownTimer ||= GLib.timeout_add(
+      GLib.PRIORITY_DEFAULT,
+      1000,
+      update,
+    );
   }
 
   _rememberSecret(text, generation) {
     const rows = this._secretSection._getMenuItems();
     if (rows.some((row) => row.entry.generation === generation)) return;
-    const deadline = this._clipboardOwnerSince + SECRET_LIFETIME_MS * 1000;
+    const deadline =
+      this._clipboardOwnerSince +
+      this.settings.get_int(SettingsFields.SECRET_MINUTES) * 60_000_000;
     const remaining = Math.ceil((deadline - GLib.get_monotonic_time()) / 1000);
     if (remaining <= 0) return;
     const byteLength = new TextEncoder().encode(text).length;
@@ -3908,7 +3949,21 @@ class ClipboardIndicator extends PanelMenu.Button {
     });
     row.insert_child_at_index(row.shortcutLabel, 1);
     row.connect('activate', this._activateHistoryRow.bind(this));
+    row.countdown = new St.Label({
+      style_class: 'ci-secret-countdown',
+      y_align: Clutter.ActorAlign.CENTER,
+      accessible_role: Atk.Role.REDUNDANT_OBJECT,
+    });
+    row.add_child(row.countdown);
+    row.connect('key-focus-in', () => {
+      row
+        .get_accessible()
+        .set_description(
+          this._secretTimeLeft(deadline, GLib.get_monotonic_time()),
+        );
+    });
     this._secretSection.addMenuItem(row, 0);
+    this._syncSecretCountdown();
     entry.timer = GLib.timeout_add(0, remaining, () => {
       entry.timer = null;
       this._forgetSecret(row);

@@ -6,7 +6,7 @@ import GioUnix from 'gi://GioUnix';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=3.0';
 import Gdk from 'gi://Gdk?version=3.0';
-import { SECRET_HINT, SECRET_LIFETIME_MS } from './secretClipboard.js';
+import { SECRET_HINT, MAX_SECRET_MINUTES } from './secretClipboard.js';
 import { MAX_TEXT_BYTES } from './inputLimits.js';
 
 const [token, deadlineArg] = ARGV;
@@ -17,7 +17,7 @@ if (
   !/^application\/x-paste-board-[0-9a-f-]{36}$/.test(token) ||
   !Number.isFinite(deadline) ||
   remaining() <= 0 ||
-  remaining() > SECRET_LIFETIME_MS
+  remaining() > MAX_SECRET_MINUTES * 60000
 )
   throw Error('Invalid transfer');
 const stdin = new GioUnix.InputStream({ fd: 0, close_fd: true });

@@ -307,3 +307,9 @@
 .ci-path-row {
   text-align: left;
 }
+
+.ci-secret-countdown {
+  font-size: 0.9em;
+  font-feature-settings: 'tnum';
+  opacity: 0.85;
+}

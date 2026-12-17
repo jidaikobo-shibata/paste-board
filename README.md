@@ -106,7 +106,7 @@ preferences and shortcuts. Automatic execution is disabled for imported commands
 ## Privacy
 
 Copies marked confidential by the source app appear as “Confidential item” for
-90 seconds. These items stay in memory and are excluded from search and
+two minutes by default. You can change the duration in preferences. These items stay in memory and are excluded from search and
 diagnostics. Turn off temporary retention in preferences to skip them entirely.
 
 Private mode pauses history collection and command execution. Preferences can

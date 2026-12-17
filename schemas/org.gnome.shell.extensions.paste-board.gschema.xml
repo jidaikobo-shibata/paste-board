@@ -95,9 +95,15 @@
       <summary>Prioritize the selected item if the previous text or formatting cannot be restored</summary>
     </key>
 
+    <key name="secret-retention-minutes" type="i">
+      <range min="1" max="1440"/>
+      <default>2</default>
+      <summary>Minutes to keep new confidential copies available for pasting</summary>
+    </key>
+
     <key name="temporary-secrets" type="b">
       <default>true</default>
-      <summary>Keep marked confidential copies in memory for 90 seconds</summary>
+      <summary>Keep marked confidential copies temporarily in memory</summary>
     </key>
 
     <key name="show-fallback-bubble" type="b">
