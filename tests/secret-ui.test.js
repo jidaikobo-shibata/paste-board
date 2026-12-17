@@ -86,24 +86,40 @@ export default class extends Extension {
     await delay(500);
     target.activate(global.get_current_time());
     await delay(500);
-    await wait(() => owner._secretRows.length === 1);
-    let row = owner._secretRows[0];
+    await wait(() => owner._secretEntries.length === 1);
+    let secret = owner._secretEntries[0];
+
     assert(
-      row.entry.text === 'synthetic confidential copy' &&
-        !row.accessible_name.includes('synthetic'),
+      secret.text === 'synthetic confidential copy' &&
+        !secret.menuItem.accessible_name.includes('synthetic'),
       'Masked capture',
     );
     assert(!owner.entries.last(), 'Confidential copy in persistent history');
     assert(!owner._secretCountdownTimer, 'Countdown while closed');
     owner.menu.open();
-    await wait(() => owner._secretCountdownTimer && row.countdown.text);
+    await wait(
+      () => owner._secretCountdownTimer && secret.menuItem?.countdown.text,
+    );
+    const row = secret.menuItem;
     row.grab_key_focus();
     assert(
       row.get_accessible().get_description(),
       'Remaining time is available on focus',
     );
-    const initial = row.countdown.text;
-    await wait(() => row.countdown.text !== initial);
+    owner.settings.set_boolean('process-primary-selection', true);
+    St.Clipboard.get_default().set_text(
+      St.ClipboardType.PRIMARY,
+      'selection only',
+    );
+    await wait(() => owner.entries.last()?.text === 'selection only');
+    assert(
+      owner._visiblePasteCandidates()[0].entry === secret,
+      'Selecting text displaced the current secret',
+    );
+    owner.settings.set_boolean('process-primary-selection', false);
+    owner._removeEntry(owner.entries.last(), true, false);
+    const initial = secret.menuItem.countdown.text;
+    await wait(() => secret.menuItem.countdown.text !== initial);
     assert(
       owner._secretTimeLeft(42000000, 0) === format(_('%d sec left'), 42),
       'Seconds-only countdown',
@@ -116,17 +132,17 @@ export default class extends Extension {
     );
     owner.searchEntry.set_text('');
     await delay(180);
-    owner._activatePasteEntry(row.entry);
+    owner._activatePasteEntry(secret);
     await wait(
       () => read(root + '/generated-pasted') === 'synthetic confidential copy',
     );
     await wait(() => !owner._quickPasteBusy);
     assert(
-      owner._hasClipboardToken(row.entry.transfer.token),
+      owner._hasClipboardToken(secret.transfer.token),
       'Mark lost during paste',
     );
     assert(
-      owner._secretRows.length === 1 && !owner.entries.last(),
+      owner._secretEntries.length === 1 && !owner.entries.last(),
       'Own copy was recorded',
     );
     const marker = Gio.MemoryOutputStream.new_resizable();
@@ -182,7 +198,7 @@ export default class extends Extension {
     );
     owner._clearHistory();
     assert(
-      !(await clipboard()) && !owner._secretRows.length,
+      !(await clipboard()) && !owner._secretEntries.length,
       'Confirmed clear left the owned confidential copy',
     );
     owner._clipboardOwnerSince = GLib.get_monotonic_time();
@@ -190,7 +206,7 @@ export default class extends Extension {
       'synthetic confidential copy',
       owner._clipboardGeneration,
     );
-    row = owner._secretRows[0];
+    secret = owner._secretEntries[0];
     St.Clipboard.get_default().set_text(
       St.ClipboardType.CLIPBOARD,
       'new ordinary copy',
@@ -207,7 +223,7 @@ export default class extends Extension {
       const [first, second] = owner._visiblePasteCandidates();
       assert(
         first?.entry.text === 'new ordinary copy' &&
-          second === row &&
+          second.entry === secret &&
           first.shortcutLabel.text === '1' &&
           second.shortcutLabel.text === '2',
         'Mixed history and keyboard shortcuts must use the displayed copy order',
@@ -235,13 +251,13 @@ export default class extends Extension {
         });
       };
       try {
-        owner._activatePasteEntry(candidate.entry);
-        await wait(() => !owner._quickPasteBusy && !candidate.entry.text);
+        owner._activatePasteEntry(candidate);
+        await wait(() => !owner._quickPasteBusy && !candidate.text);
       } finally {
         owner._sendQuickPasteKeys = send;
       }
     };
-    await pasteAtExpiry(row, null);
+    await pasteAtExpiry(secret, null);
     assert(
       (await clipboard()) === 'new ordinary copy',
       'Expiry lost the previous ordinary clipboard',
@@ -251,7 +267,7 @@ export default class extends Extension {
       'second synthetic confidential copy',
       owner._clipboardGeneration,
     );
-    await pasteAtExpiry(owner._secretRows[0], 'newer external copy');
+    await pasteAtExpiry(owner._secretEntries[0], 'newer external copy');
     assert(
       (await clipboard()) === 'newer external copy',
       'Expiry replaced an intervening copy',
@@ -262,8 +278,8 @@ export default class extends Extension {
     );
     await wait(() => owner.entries.last()?.text === 'new ordinary copy');
     owner.settings.set_boolean('temporary-secrets', false);
-    await wait(() => !owner._secretRows.length);
-    assert(!row.entry.text, 'Revoked entry retained its text');
+    await wait(() => !owner._secretEntries.length);
+    assert(!secret.text, 'Revoked entry retained its text');
     const current = await new Promise((resolve) =>
       St.Clipboard.get_default().get_text(
         St.ClipboardType.CLIPBOARD,
@@ -298,7 +314,7 @@ export default class extends Extension {
       this.keyboard.notify_key(GLib.get_monotonic_time(), 42, state);
     await wait(() => owner._markedOwner);
     await delay(150);
-    assert(!owner._secretRows.length, 'Retention disabled');
+    assert(!owner._secretEntries.length, 'Retention disabled');
     this.target.force_exit();
     await delay(450);
     assert(
@@ -315,9 +331,63 @@ export default class extends Extension {
     owner.settings.set_int('secret-retention-minutes', 3);
     owner._clipboardOwnerSince = GLib.get_monotonic_time() - 179800 * 1000;
     owner._rememberSecret('dummy near expiry', generation);
-    const nearExpiry = owner._secretRows[0];
+    const nearExpiry = owner._secretEntries[0];
     assert(nearExpiry, 'Near-expiry item missing');
-    await wait(() => !owner._secretRows.length);
-    assert(!nearExpiry.entry.text, 'Expiry did not release the text');
+    await wait(() => !owner._secretEntries.length);
+    assert(!nearExpiry.text, 'Expiry did not release the text');
+    owner.settings.set_int('copy-feedback', 0);
+    owner._clearHistory();
+    const capture = (value) => {
+      owner._clipboardOwnerSince = GLib.get_monotonic_time();
+      owner._rememberSecret(value, owner._clipboardGeneration);
+    };
+    const copy = async (value) => {
+      St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, value);
+      await wait(() => owner._currentClipboardEntry?.text === value);
+    };
+    await copy('older ordinary');
+    capture('masked');
+    await copy('latest ordinary');
+    owner._deleteEntryAndRestoreLatest(owner.entries.last());
+    assert(
+      (await clipboard()) === 'older ordinary' &&
+        owner._visiblePasteCandidates()[0].entry === owner.entries.last(),
+      'Restoring ordinary copy must promote it past the confidential row',
+    );
+
+    owner.settings.set_int('history-size', 1);
+    assert(
+      owner.entries.length === 1 && !owner._secretEntries.length,
+      'Lowered limit applies to merged history',
+    );
+    capture('only secret');
+    assert(
+      !owner.entries.length && owner._secretEntries.length === 1,
+      'Secret capture evicts oldest ordinary item',
+    );
+    await copy('only ordinary');
+    assert(
+      owner.entries.length === 1 && !owner._secretEntries.length,
+      'Ordinary capture evicts oldest secret',
+    );
+    owner.settings.set_int('history-size', 1000);
+    owner._clearHistory();
+    capture('oldest secret');
+    for (let n = 1; n <= 52; n++)
+      owner._processClipboardContent('item ' + n, true, true);
+    owner._onSearchTextChanged();
+    const firstBatch = owner._visiblePasteCandidates();
+    assert(
+      firstBatch.length === 50 && !owner._secretEntries[0].menuItem,
+      'Offscreen secret allocated in first batch',
+    );
+    owner._loadMoreScrollRows('history');
+    const expanded = owner._visiblePasteCandidates();
+    assert(
+      expanded.length === 53 &&
+        expanded[52].entry.secret &&
+        firstBatch.every((item, index) => expanded[index] === item),
+      'Scroll shifted existing mixed history rows',
+    );
   }
 }
