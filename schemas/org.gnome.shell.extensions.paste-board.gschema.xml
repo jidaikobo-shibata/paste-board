@@ -95,6 +95,11 @@
       <summary>Prioritize the selected item if the previous text or formatting cannot be restored</summary>
     </key>
 
+    <key name="temporary-secrets" type="b">
+      <default>true</default>
+      <summary>Keep marked confidential copies in memory for 90 seconds</summary>
+    </key>
+
     <key name="show-fallback-bubble" type="b">
       <default>true</default>
       <summary>Show a bubble when fallback paste is used</summary>

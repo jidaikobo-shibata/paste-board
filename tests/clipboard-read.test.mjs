@@ -34,6 +34,40 @@ async function reject(read, code, message) {
 }
 async function main() {
   const options = { limit: 8, timeoutMs: 100 };
+  const hint = 'x-kde-passwordManagerHint';
+  const calls = [];
+  let marker = 'secret';
+  const marked = {
+    get_mimetypes: () => ['text/plain', hint],
+    transfer_finish: () => true,
+    transfer_async(_type, mime, _size, out, _cancel, cb) {
+      calls.push(mime);
+      if (marker === null) throw Error('unreadable hint');
+      out.write_all(
+        new TextEncoder().encode(mime === hint ? marker : 'dummy'),
+        null,
+      );
+      cb(this, {});
+    },
+  };
+  await reject(readClipboardText(marked, 1, options), 'secret-clipboard');
+  equal(calls.join(','), hint);
+  equal(
+    await readClipboardText(marked, 1, { ...options, onSecret: () => true })
+      .promise,
+    'dummy',
+  );
+  marker = '';
+  await reject(readClipboardText(marked, 1, options), 'secret-clipboard');
+  marker = null;
+  calls.length = 0;
+  await reject(
+    readClipboardText(marked, 1, { ...options, allowTextOnlyFallback: true }),
+    undefined,
+  );
+  equal(calls.join(','), hint);
+  marker = 'public';
+  equal(await readClipboardText(marked, 1, options).promise, 'dummy');
   equal(
     await readClipboardText(
       selection(new TextEncoder().encode('日本')),

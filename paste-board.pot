@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Paste Board for GNOME 44\n"
 "Report-Msgid-Bugs-To: Report issues to the project maintainer\n"
-"POT-Creation-Date: 2026-11-22 20:05+0900\n"
+"POT-Creation-Date: 2026-12-17 12:37+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,8 +17,8 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: appPastePrefs.js:59 backupPrefs.js:56 backupPrefs.js:105 extension.js:2025
-#: extension.js:3274 extension.js:3291 pasteSetDialog.js:507
+#: appPastePrefs.js:59 backupPrefs.js:56 backupPrefs.js:105 extension.js:2081
+#: extension.js:3456 extension.js:3473 pasteSetDialog.js:507
 #: pasteSetDialog.js:650
 msgid "Cancel"
 msgstr ""
@@ -92,7 +92,7 @@ msgstr ""
 msgid "Add application"
 msgstr ""
 
-#: appPastePrefs.js:277 extension.js:2156
+#: appPastePrefs.js:277 extension.js:2213
 #, javascript-format
 msgid "%s: %s"
 msgstr ""
@@ -211,118 +211,140 @@ msgstr ""
 msgid "Also apply keyboard shortcuts"
 msgstr ""
 
-#: backupPrefs.js:193
+#: backupPrefs.js:194
 msgid "Importing…"
 msgstr ""
 
-#: backupPrefs.js:208
+#: backupPrefs.js:209
 msgid "Import complete"
 msgstr ""
 
-#: backupPrefs.js:210
+#: backupPrefs.js:211
 msgid ""
 "Paste sets were added. Review commands before enabling automatic execution."
 msgstr ""
 
-#: backupPrefs.js:231
+#: backupPrefs.js:247
 msgid "Export and import"
 msgstr ""
 
-#: backupPrefs.js:233
+#: backupPrefs.js:249
 msgid "Save paste sets and preferences. Clipboard history is excluded."
 msgstr ""
 
-#: backupPrefs.js:237
+#: backupPrefs.js:253
 msgid "Export…"
 msgstr ""
 
-#: backupPrefs.js:238
+#: backupPrefs.js:254
 msgid "Import…"
 msgstr ""
 
-#: backupPrefs.js:257
+#: backupPrefs.js:273
 msgid "Could not transfer Paste Board data"
 msgstr ""
 
-#: backupPrefs.js:293
+#: backupPrefs.js:309
 msgid "Choose a local backup file."
 msgstr ""
 
-#: clipboardDiagnostics.js:116 clipboardDiagnostics.js:128
-#: clipboardDiagnostics.js:221 clipboardDiagnostics.js:311
+#: clipboardDiagnostics.js:126 clipboardDiagnostics.js:139
+#: clipboardDiagnostics.js:232 clipboardDiagnostics.js:323
 #: diagnosticPrefs.js:153
 msgid "Diagnostic cancelled."
 msgstr ""
 
-#: clipboardDiagnostics.js:156
+#: clipboardDiagnostics.js:167
 msgid "The diagnostic folder is not safe to use."
 msgstr ""
 
-#: clipboardDiagnostics.js:204 diagnosticPrefs.js:174
+#: clipboardDiagnostics.js:215 diagnosticPrefs.js:174
 msgid "Could not save the diagnostic record."
 msgstr ""
 
-#: clipboardDiagnostics.js:269 diagnosticPrefs.js:72
+#: clipboardDiagnostics.js:280 diagnosticPrefs.js:72
 msgid "Clipboard diagnostics are unavailable in private mode."
 msgstr ""
 
-#: clipboardDiagnostics.js:281
+#: clipboardDiagnostics.js:292
 msgid ""
 "Enable debug mode before running a diagnostic. Another diagnostic may be in "
 "progress."
 msgstr ""
 
-#: clipboardRead.js:27 clipboardRead.js:75 extension.js:2561 extension.js:2656
+#: clipboardRead.js:49 extension.js:2833
 msgid "Could not read clipboard text."
 msgstr ""
 
-#: clipboardRead.js:62 extension.js:2569 extension.js:3718
+#: clipboardRead.js:68
+msgid "Paste skipped to preserve files on the clipboard."
+msgstr ""
+
+#: clipboardRead.js:76
+msgid ""
+"Paste skipped because the previous clipboard contents could not be saved as "
+"text."
+msgstr ""
+
+#: clipboardRead.js:92
+msgid "Paste skipped to preserve non-text clipboard content."
+msgstr ""
+
+#: clipboardRead.js:130 extension.js:2711 extension.js:4163
 msgid "Copied text exceeds the size limit."
 msgstr ""
 
-#: commandOutput.js:49 commandPreviews.js:101 commandPreviews.js:124
+#: clipboardRead.js:157
+msgid "Paste skipped to preserve the formatting of your previous copy."
+msgstr ""
+
+#: clipboardRead.js:199 extension.js:3815
+msgid "Paste skipped to protect a confidential clipboard item."
+msgstr ""
+
+#: commandOutput.js:58 commandPreviews.js:101 commandPreviews.js:124
 #: commandPreviews.js:138
 msgid "Command execution was cancelled."
 msgstr ""
 
-#: commandOutput.js:57
+#: commandOutput.js:66
 msgid "Enter a command (up to 8192 characters)."
 msgstr ""
 
-#: commandOutput.js:59
+#: commandOutput.js:68
 msgid "Invalid command execution mode."
 msgstr ""
 
-#: commandOutput.js:82 commandOutput.js:115
+#: commandOutput.js:91 commandOutput.js:125
 msgid "Could not start the command."
 msgstr ""
 
-#: commandOutput.js:95
+#: commandOutput.js:105
 msgid "Command execution timed out."
 msgstr ""
 
-#: commandOutput.js:107 commandOutput.js:116 commandOutput.js:119
-#: commandOutput.js:123
+#: commandOutput.js:117 commandOutput.js:126 commandOutput.js:129
+#: commandOutput.js:133
 msgid "Command supervision failed."
 msgstr ""
 
-#: commandOutput.js:111
+#: commandOutput.js:121
 msgid "Command output exceeded the size limit."
 msgstr ""
 
-#: commandOutput.js:112
+#: commandOutput.js:122
 msgid "The command did not exit successfully."
 msgstr ""
 
-#: commandOutput.js:113
+#: commandOutput.js:123
 msgid "The output contains a NUL character."
 msgstr ""
 
-#: commandOutput.js:114
+#: commandOutput.js:124
 msgid "The output is not valid UTF-8 text."
 msgstr ""
 
-#: commandOutput.js:128
+#: commandOutput.js:138
 msgid "The command produced no output; nothing was pasted."
 msgstr ""
 
@@ -334,12 +356,16 @@ msgstr ""
 msgid "Whitespace output"
 msgstr ""
 
-#: copyFeedback.js:45
+#: copyFeedback.js:51
 msgid "Copied"
 msgstr ""
 
-#: copyFeedback.js:87
+#: copyFeedback.js:88
 msgid "Copied!"
+msgstr ""
+
+#: copyFeedback.js:95
+msgid "Fallback paste"
 msgstr ""
 
 #: diagnosticPrefs.js:14
@@ -407,333 +433,352 @@ msgstr ""
 msgid "No diagnostic records yet."
 msgstr ""
 
-#: extension.js:134 extension.js:587 pasteSets.js:164 pasteSets.js:307
+#: extension.js:147 extension.js:632 pasteSets.js:164 pasteSets.js:307
 msgid "Could not save paste sets."
 msgstr ""
 
-#: extension.js:181
+#: extension.js:194
 msgid "Search items…"
 msgstr ""
 
-#: extension.js:182
+#: extension.js:195
 msgid "Search items in the paste panel"
 msgstr ""
 
-#: extension.js:195
+#: extension.js:208
 msgid "All tabs"
 msgstr ""
 
-#: extension.js:335
+#: extension.js:366
 msgid "Private mode: pause history recording"
 msgstr ""
 
-#: extension.js:340
+#: extension.js:371
 msgid "Pin the panel"
 msgstr ""
 
-#: extension.js:345
+#: extension.js:376
 msgid "Pause automatic commands"
 msgstr ""
 
-#: extension.js:353 extension.js:1415
+#: extension.js:384 extension.js:1471
 msgid "Refresh generated items"
 msgstr ""
 
-#: extension.js:359
+#: extension.js:390
 msgid "Add a paste set"
 msgstr ""
 
-#: extension.js:366
+#: extension.js:397
 msgid "Edit the current tab"
 msgstr ""
 
-#: extension.js:387
+#: extension.js:418
 msgid "Open preferences"
 msgstr ""
 
-#: extension.js:505 extension.js:538
+#: extension.js:549 extension.js:582
 msgid "Could not prepare history cleanup on logout"
 msgstr ""
 
-#: extension.js:514 historySession.js:9
+#: extension.js:558 historySession.js:9
 msgid "Cannot identify the login session."
 msgstr ""
 
-#: extension.js:528
+#: extension.js:572
 msgid "Session information was recovered"
 msgstr ""
 
-#: extension.js:530
+#: extension.js:574
 #, javascript-format
 msgid "The original session information was preserved at: %s"
 msgstr ""
 
-#: extension.js:553 extension.js:4046
+#: extension.js:597 extension.js:4548
 msgid "Could not save session metadata"
 msgstr ""
 
-#: extension.js:604
+#: extension.js:649
 msgid "Could not load paste sets"
 msgstr ""
 
-#: extension.js:869
+#: extension.js:924
 msgid "Could not move the item"
 msgstr ""
 
-#: extension.js:912
+#: extension.js:967
 msgid "Could not add to the paste set"
 msgstr ""
 
-#: extension.js:980
+#: extension.js:1035
 msgid "Could not create the paste set"
 msgstr ""
 
-#: extension.js:1115 extension.js:1351 extension.js:1810 pasteSets.js:384
+#: extension.js:1170 extension.js:1407 extension.js:1866 pasteSets.js:384
 msgid "History"
 msgstr ""
 
-#: extension.js:1206 extension.js:3110
+#: extension.js:1261 extension.js:3289
 msgid "Add to a paste set"
 msgstr ""
 
-#: extension.js:1211 extension.js:3131
+#: extension.js:1266 extension.js:3310
 msgid "Delete from history"
 msgstr ""
 
-#: extension.js:1223 extension.js:1597
+#: extension.js:1278 extension.js:1653
 msgid "Edit name and content"
 msgstr ""
 
-#: extension.js:1232 extension.js:1603
+#: extension.js:1287 extension.js:1659
 msgid "Delete item"
 msgstr ""
 
-#: extension.js:1257 extension.js:1623
+#: extension.js:1312 extension.js:1679
 msgid "No matching items"
 msgstr ""
 
-#: extension.js:1265
+#: extension.js:1320
 #, javascript-format
 msgid "Generating candidates: %s"
 msgstr ""
 
-#: extension.js:1267
+#: extension.js:1322
 #, javascript-format
 msgid "Could not generate candidates: %s"
 msgstr ""
 
-#: extension.js:1269
+#: extension.js:1324
 #, javascript-format
 msgid "Generation stopped: %s"
 msgstr ""
 
-#: extension.js:1270
+#: extension.js:1325
 #, javascript-format
 msgid "Generated candidates not searched: %s"
 msgstr ""
 
-#: extension.js:1414
+#: extension.js:1470
 msgid "Stop generating items"
 msgstr ""
 
-#: extension.js:1579
+#: extension.js:1635
 msgid "Move up"
 msgstr ""
 
-#: extension.js:1588
+#: extension.js:1644
 msgid "Move down"
 msgstr ""
 
-#: extension.js:1626
+#: extension.js:1682
 msgid "Generating items…"
 msgstr ""
 
-#: extension.js:1629
+#: extension.js:1685
 #, javascript-format
 msgid "Could not generate items: %s"
 msgstr ""
 
-#: extension.js:1634
+#: extension.js:1690
 msgid "Automatic generation paused. Use Refresh to load items."
 msgstr ""
 
-#: extension.js:1637
+#: extension.js:1693
 msgid "Generation stopped. Use Refresh to try again."
 msgstr ""
 
-#: extension.js:1638
+#: extension.js:1694
 msgid "The command returned no items."
 msgstr ""
 
-#: extension.js:1639
+#: extension.js:1695
 msgid "Drag a history item onto this tab to add it"
 msgstr ""
 
-#: extension.js:1714
+#: extension.js:1770
 msgid "Automatic previews paused"
 msgstr ""
 
-#: extension.js:1718 extension.js:2696 pasteSetDialog.js:244
+#: extension.js:1774 extension.js:2873 pasteSetDialog.js:244
 msgid "Preview unavailable"
 msgstr ""
 
-#: extension.js:1719
+#: extension.js:1775
 msgid "Generating preview…"
 msgstr ""
 
-#: extension.js:1729
+#: extension.js:1785
 msgid "Could not save paste sets"
 msgstr ""
 
-#: extension.js:1787
+#: extension.js:1843
 msgid "Edit tab…"
 msgstr ""
 
-#: extension.js:1794
+#: extension.js:1850
 msgid "Delete tab…"
 msgstr ""
 
-#: extension.js:1815
+#: extension.js:1871
 msgid "Edit tab"
 msgstr ""
 
-#: extension.js:1850
+#: extension.js:1906
 msgid "Rename paste set"
 msgstr ""
 
-#: extension.js:1850
+#: extension.js:1906
 msgid "Create paste set"
 msgstr ""
 
-#: extension.js:1909
+#: extension.js:1965
 msgid "Edit paste item"
 msgstr ""
 
-#: extension.js:1909
+#: extension.js:1965
 msgid "Add paste item"
 msgstr ""
 
-#: extension.js:2019
+#: extension.js:2075
 msgid "Delete this item?"
 msgstr ""
 
-#: extension.js:2019
+#: extension.js:2075
 msgid "Delete this paste set?"
 msgstr ""
 
-#: extension.js:2020
+#: extension.js:2076
 msgid "Selected item"
 msgstr ""
 
-#: extension.js:2022
+#: extension.js:2078
 msgid "This item will be removed from the paste set."
 msgstr ""
 
-#: extension.js:2023
+#: extension.js:2079
 msgid "All items in this paste set will also be deleted."
 msgstr ""
 
-#: extension.js:2024
+#: extension.js:2080
 msgid "Delete"
 msgstr ""
 
-#: extension.js:2096
+#: extension.js:2153
 msgid "After paste"
 msgstr ""
 
-#: extension.js:2102
+#: extension.js:2159
 msgid "No action"
 msgstr ""
 
-#: extension.js:2113
+#: extension.js:2170
 msgid "No key after paste"
 msgstr ""
 
-#: extension.js:2114
+#: extension.js:2171
 #, javascript-format
 msgid "Send %s after paste"
 msgstr ""
 
-#: extension.js:2158
+#: extension.js:2215
 msgid "On"
 msgstr ""
 
-#: extension.js:2158 prefs.js:205
+#: extension.js:2215 prefs.js:210
 msgid "Off"
 msgstr ""
 
-#: extension.js:2541 extension.js:2595 extension.js:2615 extension.js:2747
-#: extension.js:2780 extension.js:2863 extension.js:2894
+#: extension.js:2658 extension.js:2737 extension.js:2777 extension.js:2924
+#: extension.js:2957 extension.js:3040 extension.js:3073 extension.js:3979
+#: extension.js:4029 extension.js:4035
 msgid "Could not paste"
 msgstr ""
 
-#: extension.js:2596
+#: extension.js:2692
+msgid ""
+"To prioritize the selected item, enable “Paste the selected item even if the "
+"previous copy cannot be restored” in Settings."
+msgstr ""
+
+#: extension.js:2695
+msgid "Open Settings"
+msgstr ""
+
+#: extension.js:2738
 msgid "Timed out waiting for the shortcut keys to be released."
 msgstr ""
 
-#: extension.js:2715 extension.js:2760 pasteSetDialog.js:603
+#: extension.js:2892 extension.js:2937 pasteSetDialog.js:603
 msgid "Could not execute the command"
 msgstr ""
 
-#: extension.js:2746
+#: extension.js:2923
 msgid "Could not copy command output"
 msgstr ""
 
-#: extension.js:3187
+#: extension.js:3366
 #, javascript-format
 msgid "Command: %s"
 msgstr ""
 
-#: extension.js:3251
+#: extension.js:3433
 msgid "Generated tabs cannot be emptied"
 msgstr ""
 
-#: extension.js:3253
+#: extension.js:3435
 msgid "Empty history (keep clipboard)"
 msgstr ""
 
-#: extension.js:3254
+#: extension.js:3436
 msgid "Empty this paste set"
 msgstr ""
 
-#: extension.js:3270
+#: extension.js:3452
 msgid "Empty this paste set?"
 msgstr ""
 
-#: extension.js:3272
+#: extension.js:3454
 msgid "All items will be removed. The tab and clipboard will be kept."
 msgstr ""
 
-#: extension.js:3273 extension.js:3290
+#: extension.js:3455 extension.js:3472
 msgid "Clear"
 msgstr ""
 
-#: extension.js:3287
+#: extension.js:3469
 msgid "Clear history?"
 msgstr ""
 
-#: extension.js:3288
+#: extension.js:3470
 msgid "All clipboard history will be removed."
 msgstr ""
 
-#: extension.js:3289
+#: extension.js:3471
 msgid "The clipboard and paste sets will be kept."
 msgstr ""
 
-#: extension.js:4200
+#: extension.js:3898
+msgid "Confidential item"
+msgstr ""
+
+#: extension.js:3981
+msgid "Could not provide the confidential item to the application."
+msgstr ""
+
+#: extension.js:4693
 msgid "Clipboard history was recovered"
 msgstr ""
 
-#: extension.js:4201
+#: extension.js:4694
 msgid "Could not save or load clipboard history"
 msgstr ""
 
-#: extension.js:4205
+#: extension.js:4698
 #, javascript-format
 msgid "The readable history was kept. The original file was preserved at: %s"
 msgstr ""
 
-#: extension.js:4210
+#: extension.js:4703
 msgid ""
 "Check the storage location and available disk space. Some clipboard history "
 "may not have been saved or loaded."
@@ -989,168 +1034,169 @@ msgstr ""
 msgid "Invalid paste shortcut."
 msgstr ""
 
-#: prefs.js:44
+#: pathExplorer.js:33
+msgid "Path exploration · Tab to complete, Enter to paste"
+msgstr ""
+
+#: pathExplorer.js:92
+msgid "Reading folder…"
+msgstr ""
+
+#: pathExplorer.js:93
+msgid "Enter a path starting with / or ~/"
+msgstr ""
+
+#: pathExplorer.js:185
+msgid "No matching paths"
+msgstr ""
+
+#: pathExplorer.js:216
+msgid "Show more paths"
+msgstr ""
+
+#: prefs.js:45
 msgid ""
 "Lowering the limit keeps existing paste set items but prevents further "
 "additions until the set is below the limit."
 msgstr ""
 
-#: prefs.js:72
+#: prefs.js:73
 msgid "Do not show"
 msgstr ""
 
-#: prefs.js:73
+#: prefs.js:74
 msgid "Highlight the icon"
 msgstr ""
 
-#: prefs.js:74
+#: prefs.js:75
 msgid "Highlight the icon and show a bubble"
 msgstr ""
 
-#: prefs.js:75
+#: prefs.js:76
 msgid "Highlight the entire top bar"
 msgstr ""
 
-#: prefs.js:76
+#: prefs.js:77
 msgid "System notification"
 msgstr ""
 
-#: prefs.js:77
+#: prefs.js:78
 msgid "Highlight the entire top bar and show a bubble"
 msgstr ""
 
-#: prefs.js:88
+#: prefs.js:89
 msgid "Open the panel"
 msgstr ""
 
-#: prefs.js:98
+#: prefs.js:99
 msgid "Item limit for history and paste sets"
 msgstr ""
 
-#: prefs.js:100
+#: prefs.js:101
 msgid "Applies to history and each paste set."
 msgstr ""
 
-#: prefs.js:105
+#: prefs.js:106
 msgid "Panel width (%)"
 msgstr ""
 
-#: prefs.js:110
+#: prefs.js:111
 msgid ""
 "Clear history on logout\n"
 "(Paste sets are kept)"
 msgstr ""
 
-#: prefs.js:115
+#: prefs.js:116
 msgid "Copy feedback"
 msgstr ""
 
-#: prefs.js:120
+#: prefs.js:121
 msgid "Panel opening shortcut"
 msgstr ""
 
-#: prefs.js:125
+#: prefs.js:126
 msgid "Number of characters in status bar"
 msgstr ""
 
-#: prefs.js:130
+#: prefs.js:131
 msgid "What to show in status bar"
 msgstr ""
 
-#: prefs.js:135
+#: prefs.js:136
 msgid "Remove down arrow in status bar"
 msgstr ""
 
-#: prefs.js:140
+#: prefs.js:141
 msgid "Trim leading and trailing whitespace"
 msgstr ""
 
-#: prefs.js:145
+#: prefs.js:146
 msgid "Paste on Enter or click"
 msgstr ""
 
-#: prefs.js:150
+#: prefs.js:151
 msgid "Also save selected text to history"
 msgstr ""
 
-#: prefs.js:202
+#: prefs.js:207
 msgid "Modifiers for number-key paste"
 msgstr ""
 
-#: prefs.js:209
+#: prefs.js:214
 #, javascript-format
 msgid "%s+number"
 msgstr ""
 
-#: prefs.js:327
-msgid "Icon"
-msgstr ""
-
-#: prefs.js:328
-msgid "Clipboard contents"
-msgstr ""
-
-#: prefs.js:329
-msgid "Both"
-msgstr ""
-
-#: prefs.js:330
-msgid "Neither"
-msgstr ""
-
-#: clipboardRead.js
-msgid "Paste skipped to preserve non-text clipboard content."
-msgstr ""
-
-msgid "Paste the selected item even if the previous copy cannot be restored"
-msgstr ""
-
-msgid "Use this if Paste Board skips a paste after you copy text in another app."
-msgstr ""
-
-msgid "About clipboard formats"
-msgstr ""
-
-msgid "If the previous copy offers text, Paste Board restores that text when it can. Otherwise the selected text stays on the clipboard. Original formatting may be lost. Pastes that preserve the clipboard protect file transfers and image-only copies. Selecting history with Enter or a click in an unpinned panel replaces the clipboard."
-msgstr ""
-
-msgid "Paste skipped to preserve the formatting of your previous copy."
-msgstr ""
-
-msgid "Paste skipped because the previous clipboard contents could not be saved as text."
-msgstr ""
-
-msgid "To prioritize the selected item, enable “Paste the selected item even if the previous copy cannot be restored” in Settings."
-msgstr ""
-
-msgid "Open Settings"
-msgstr ""
-
+#: prefs.js:229
 msgid "Complete paths with Tab in the panel"
 msgstr ""
 
-msgid "Path exploration · Tab to complete, Enter to paste"
+#: prefs.js:243
+msgid "Keep confidential copies masked for 90 seconds"
 msgstr ""
 
-msgid "Reading folder…"
+#: prefs.js:251
+msgid "When off, confidential copies are excluded from history."
 msgstr ""
 
-msgid "Enter a path starting with / or ~/"
+#: prefs.js:264
+msgid "Paste the selected item even if the previous copy cannot be restored"
 msgstr ""
 
-msgid "No matching paths"
+#: prefs.js:274
+msgid ""
+"Use this if Paste Board skips a paste after you copy text in another app."
 msgstr ""
 
-msgid "Show more paths"
+#: prefs.js:277
+msgid ""
+"If the previous copy offers text, Paste Board restores that text when it "
+"can. Otherwise the selected text stays on the clipboard. Original formatting "
+"may be lost. Pastes that preserve the clipboard protect file transfers and "
+"image-only copies. Selecting history with Enter or a click in an unpinned "
+"panel replaces the clipboard."
 msgstr ""
 
-#: copyFeedback.js
-msgid "Fallback paste"
+#: prefs.js:292 prefs.js:296
+msgid "About clipboard formats"
 msgstr ""
 
-#: prefs.js
+#: prefs.js:300
 msgid "Show a bubble on fallback paste"
 msgstr ""
 
-msgid "Paste skipped to preserve files on the clipboard."
+#: prefs.js:446
+msgid "Icon"
+msgstr ""
+
+#: prefs.js:447
+msgid "Clipboard contents"
+msgstr ""
+
+#: prefs.js:448
+msgid "Both"
+msgstr ""
+
+#: prefs.js:449
+msgid "Neither"
 msgstr ""

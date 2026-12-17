@@ -1,3 +1,5 @@
+import { SECRET_HINT, SECRET_LIFETIME_MS } from './secretClipboard.js';
+import { publishSecret } from './secretTransfer.js';
 import { _, format } from './i18n.js';
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
@@ -116,12 +118,20 @@ class ClipboardIndicator extends PanelMenu.Button {
     this.add_child(hbox);
 
     this._fetchSettings();
+    LoginManager.getLoginManager().connectObject(
+      'prepare-for-sleep',
+      (_manager, sleeping) => {
+        if (sleeping) this._forgetSecrets();
+      },
+      this,
+    );
     this._buildMenu();
     this._updateTopbarLayout();
   }
 
   destroy() {
     this._destroyed = true;
+    this._forgetSecrets?.();
     this._pathExplorer?.stop();
     this._cancelPreviewPriorityUpdate();
     this._diagnosticService?.destroy();
@@ -304,7 +314,13 @@ class ClipboardIndicator extends PanelMenu.Button {
       style_class: 'ci-history-menu-section',
       overlay_scrollbars: true,
     });
-    this.historyScrollView.add_child(this.historySection.actor);
+    this._secretSection = new PopupMenu.PopupMenuSection();
+    const historyBox = new St.BoxLayout({
+      orientation: Clutter.Orientation.VERTICAL,
+    });
+    historyBox.add_child(this._secretSection.actor);
+    historyBox.add_child(this.historySection.actor);
+    this.historyScrollView.add_child(historyBox);
     this._watchHistoryScroll(this.historyScrollView, 'history');
 
     this.scrollViewMenuSection.actor.add_child(this.historyScrollView);
@@ -500,6 +516,7 @@ class ClipboardIndicator extends PanelMenu.Button {
           selection: this.selection,
           type: Meta.SelectionType.SELECTION_CLIPBOARD,
           historyText: this.entries?.last()?.text ?? null,
+          confidential: this._inheritedSecret,
           application:
             global.display.get_focus_window()?.get_wm_class() ?? null,
         }));
@@ -585,6 +602,7 @@ class ClipboardIndicator extends PanelMenu.Button {
   }
 
   _onSessionOver() {
+    this._forgetSecrets?.();
     if (this._destroyed || !CLEAR_ON_LOGOUT || !this.entries) return;
     this._loggingOut = true;
     this._cancelPasteCommand();
@@ -639,13 +657,14 @@ class ClipboardIndicator extends PanelMenu.Button {
       return this._searchResultsSection
         ._getMenuItems()
         .filter((item) => item.entry);
-    return (
-      this._pasteSets && this._activePasteTab !== 'history'
-        ? this._pasteSetSection
-        : this.historySection
-    )
-      ._getMenuItems()
-      .filter((item) => item.entry);
+    if (this._pasteSets && this._activePasteTab !== 'history')
+      return this._pasteSetSection._getMenuItems().filter((item) => item.entry);
+    return [
+      ...(this._secretSection?.actor.visible
+        ? this._secretSection._getMenuItems()
+        : []),
+      ...this.historySection._getMenuItems(),
+    ].filter((item) => item.entry);
   }
 
   _isCrossTabSearch() {
@@ -665,6 +684,8 @@ class ClipboardIndicator extends PanelMenu.Button {
       this._searchResultsContainer.actor.hide();
       return;
     }
+    if (this._secretSection)
+      this._secretSection.actor.visible = !this.searchEntry.get_text();
     const cross = this._isCrossTabSearch();
     const history = !this._pasteSets || this._activePasteTab === 'history';
     this.scrollViewMenuSection.actor.visible =
@@ -2606,6 +2627,7 @@ class ClipboardIndicator extends PanelMenu.Button {
       closeAfterPaste = false,
       commitSelection = false,
       pasteShortcut = null,
+      copyOnly = false,
     } = {},
   ) {
     if (PRIVATE_MODE || this._destroyed) {
@@ -2654,7 +2676,14 @@ class ClipboardIndicator extends PanelMenu.Button {
       const keepSelectedText =
         this._allowTextOnlyFallback &&
         readError?.code === 'previous-text-unavailable';
-      if (readError && !keepSelectedText) {
+      if (
+        readError &&
+        !keepSelectedText &&
+        !(
+          readError.code === 'secret-clipboard' &&
+          (entry.secret || commitSelection)
+        )
+      ) {
         this._endQuickPasteTracking();
         if (readError.code === 'text-only-fallback-disabled')
           this._showNotification(
@@ -2718,6 +2747,20 @@ class ClipboardIndicator extends PanelMenu.Button {
             keepClipboard: keepSelectedText,
             clipboardWriteAttempted: false,
           };
+          if (entry.secret) {
+            this._pasteSecret(
+              entry,
+              target,
+              shortcut,
+              closeAfterPaste,
+              copyOnly,
+              afterAction,
+              copyOnly ||
+                keepSelectedText ||
+                readError?.code === 'secret-clipboard',
+            );
+            return GLib.SOURCE_REMOVE;
+          }
           let wroteSelection = false;
           try {
             if (this.menu.isOpen) this._suspendQuickPasteInput();
@@ -3011,6 +3054,7 @@ class ClipboardIndicator extends PanelMenu.Button {
           state.clipboardWriteAttempted &&
           state.original != null &&
           !state.changed &&
+          (!state.secretToken || this._hasClipboardToken(state.secretToken)) &&
           !state.keepClipboard
         ) {
           this._quickPasteRestoring = true;
@@ -3336,7 +3380,10 @@ class ClipboardIndicator extends PanelMenu.Button {
       [this._pasteSetSection, this._historyPasteModifiers],
     ]) {
       if (!section) continue;
-      const items = section._getMenuItems();
+      const items =
+        section === this.historySection && this._secretSection?.actor.visible
+          ? [...this._secretSection._getMenuItems(), ...section._getMenuItems()]
+          : section._getMenuItems();
       items.forEach((item, index) => {
         if (!item.shortcutLabel) return;
         item.shortcutLabel.shortcutName =
@@ -3431,6 +3478,7 @@ class ClipboardIndicator extends PanelMenu.Button {
   }
 
   _clearHistory() {
+    this._forgetSecrets?.();
     // Reads started before clearing must not repopulate the emptied history.
     this._clipboardQueryEpoch = (this._clipboardQueryEpoch || 0) + 1;
     for (const read of this._clipboardReads || []) read.cancel();
@@ -3535,6 +3583,13 @@ class ClipboardIndicator extends PanelMenu.Button {
   _activatePasteEntry(entry) {
     if (PRIVATE_MODE || this._destroyed) return;
     if (this._quickPasteBusy) return;
+    if (entry.secret) {
+      this._quickPaste(entry, {
+        closeAfterPaste: !this._keepMenuOpen,
+        copyOnly: !PASTE_ON_SELECTION,
+      });
+      return;
+    }
     if (PASTE_ON_SELECTION) {
       this._quickPaste(entry, {
         closeAfterPaste: !this._keepMenuOpen,
@@ -3755,6 +3810,14 @@ class ClipboardIndicator extends PanelMenu.Button {
   _readClipboard(type, callback, options) {
     this._clipboardReadByType ??= new Map();
     this._clipboardReadByType.get(type)?.cancel();
+    if (type === St.ClipboardType.CLIPBOARD && this._inheritedSecret) {
+      const error = new Error(
+        _('Paste skipped to protect a confidential clipboard item.'),
+      );
+      error.code = 'secret-clipboard';
+      callback(null, null, error);
+      return;
+    }
     const reading = readClipboardText(
       this.selection,
       type === St.ClipboardType.CLIPBOARD
@@ -3778,6 +3841,201 @@ class ClipboardIndicator extends PanelMenu.Button {
       });
   }
 
+  _hasClipboardToken(token) {
+    return !!this.selection
+      ?.get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD)
+      ?.includes(token);
+  }
+
+  _forgetSecrets() {
+    this._secretCaptureVersion = (this._secretCaptureVersion || 0) + 1;
+    for (const row of this._secretSection?._getMenuItems() || [])
+      this._forgetSecret(row);
+  }
+
+  _forgetSecret(row) {
+    const entry = row.entry;
+    if (entry.timer) GLib.Source.remove(entry.timer);
+    entry.timer = null;
+    entry.text = '';
+    if (entry.token && this._hasClipboardToken(entry.token))
+      this._setClipboardText('');
+    entry.transfer?.stop();
+    entry.transfer = null;
+    row.destroy();
+    this._updateCandidateNumbers();
+  }
+
+  _rememberSecret(text, generation) {
+    const rows = this._secretSection._getMenuItems();
+    if (rows.some((row) => row.entry.generation === generation)) return;
+    const deadline = this._clipboardOwnerSince + SECRET_LIFETIME_MS * 1000;
+    const remaining = Math.ceil((deadline - GLib.get_monotonic_time()) / 1000);
+    if (remaining <= 0) return;
+    const byteLength = new TextEncoder().encode(text).length;
+    let total = rows.reduce(
+      (sum, row) => sum + row.entry.byteLength,
+      byteLength,
+    );
+    while (
+      rows.length &&
+      (rows.length >= Math.max(1, MAX_REGISTRY_LENGTH) ||
+        total > MAX_TEXT_BYTES)
+    ) {
+      const oldest = rows.pop();
+      total -= oldest.entry.byteLength;
+      this._forgetSecret(oldest);
+    }
+    const entry = {
+      type: DS.TYPE_TEXT,
+      id: GLib.uuid_string_random(),
+      secret: true,
+      byteLength,
+      text,
+      deadline,
+      generation,
+    };
+    const row = new PopupMenu.PopupMenuItem(_('Confidential item'), {
+      hover: false,
+    });
+    row.entry = entry;
+    row.add_style_class_name('ci-clipboard-row');
+    row.label.x_expand = true;
+    this._hideCandidateOrnament(row);
+    row.shortcutLabel = new St.Label({
+      style_class: 'ci-shortcut-number',
+      y_align: Clutter.ActorAlign.CENTER,
+    });
+    row.insert_child_at_index(row.shortcutLabel, 1);
+    row.connect('activate', this._activateHistoryRow.bind(this));
+    this._secretSection.addMenuItem(row, 0);
+    entry.timer = GLib.timeout_add(0, remaining, () => {
+      entry.timer = null;
+      this._forgetSecret(row);
+      return GLib.SOURCE_REMOVE;
+    });
+    this._updateCandidateNumbers();
+  }
+
+  _pasteSecret(
+    entry,
+    target,
+    shortcut,
+    closeAfterPaste,
+    copyOnly,
+    afterAction,
+    keepClipboard,
+  ) {
+    const state = this._quickPasteState;
+    let failed = false;
+    try {
+      if (!entry.text || GLib.get_monotonic_time() >= entry.deadline) {
+        this._finishQuickPaste(true);
+        return;
+      }
+      this._suspendQuickPasteInput();
+      state.keepClipboard = keepClipboard;
+      const token = 'application/x-paste-board-' + GLib.uuid_string_random();
+      state.secretToken = token;
+      const previousTransfer = entry.transfer;
+      const transfer = publishSecret(
+        entry,
+        this.extension.path + '/secretProvider.js',
+        token,
+      );
+      entry.transfer = transfer;
+      transfer.done.catch(() => {
+        failed = true;
+      });
+      let attempts = 0;
+      const abort = () => {
+        if (this._hasClipboardToken(token) && state.original == null)
+          this._setClipboardText('');
+        this._finishQuickPaste(true);
+        transfer.stop();
+        previousTransfer?.stop();
+      };
+      this._quickPasteTimer = GLib.timeout_add(0, 15, () => {
+        try {
+          const focus = global.display.focus_window;
+          const owns = this._hasClipboardToken(token);
+          if (owns) {
+            entry.token = token;
+            state.clipboardWriteAttempted = true;
+          }
+          if (
+            failed ||
+            state.changed ||
+            !this.menu.isOpen ||
+            !entry.text ||
+            GLib.get_monotonic_time() >= entry.deadline ||
+            ++attempts > 150 ||
+            (focus && focus !== target && !transfer.client.owns_window(focus))
+          ) {
+            this._quickPasteTimer = undefined;
+            abort();
+            if (failed || attempts > 150)
+              this._showNotification(
+                _('Could not paste'),
+                _(
+                  'Could not provide the confidential item to the application.',
+                ),
+              );
+            return GLib.SOURCE_REMOVE;
+          }
+          if (
+            !owns &&
+            focus &&
+            transfer.client.owns_window(focus) &&
+            !state.triggeredProvider
+          ) {
+            state.triggeredProvider = true;
+            // A Shift tap supplies the provider's Wayland input serial.
+            this._sendKeyCodes([42]);
+          }
+          if (!owns && focus === target && !state.activatedProvider) {
+            const providerWindow = global
+              .get_window_actors()
+              .map((actor) => actor.meta_window)
+              .find((window) => transfer.client.owns_window(window));
+            if (providerWindow?.get_compositor_private()?.mapped) {
+              state.activatedProvider = true;
+              providerWindow.activate(global.get_current_time());
+            }
+          }
+          if (!owns || focus !== target) return GLib.SOURCE_CONTINUE;
+          previousTransfer?.stop();
+          if (copyOnly) {
+            if (closeAfterPaste) this.menu.close();
+          } else this._sendQuickPasteKeys(closeAfterPaste, shortcut);
+          state.original ??= '';
+          this._quickPasteTimer = GLib.timeout_add(0, 100, () => {
+            this._quickPasteTimer = undefined;
+            const ok = this._finishQuickPaste(true);
+            if (
+              ok &&
+              !copyOnly &&
+              !state.changed &&
+              this.menu.isOpen &&
+              global.display.focus_window === target &&
+              this._keepMenuOpen
+            )
+              this._sendPostPasteAction(afterAction);
+            return GLib.SOURCE_REMOVE;
+          });
+        } catch (error) {
+          this._quickPasteTimer = undefined;
+          abort();
+          this._showNotification(_('Could not paste'), error.message);
+        }
+        return GLib.SOURCE_REMOVE;
+      });
+    } catch (error) {
+      this._finishQuickPaste(true);
+      this._showNotification(_('Could not paste'), error.message);
+    }
+  }
+
   _queryClipboard(externalCopy = false, restoreEmpty = false) {
     if (this._destroyed || !this.entries || PRIVATE_MODE) {
       return;
@@ -3785,36 +4043,63 @@ class ClipboardIndicator extends PanelMenu.Button {
 
     const generation = this._clipboardGeneration || 0;
     const epoch = this._clipboardQueryEpoch || 0;
-    this._readClipboard(St.ClipboardType.CLIPBOARD, (_, text, readError) => {
-      if (
-        this._destroyed ||
-        PRIVATE_MODE ||
-        epoch !== (this._clipboardQueryEpoch || 0) ||
-        generation !== (this._clipboardGeneration || 0)
-      )
-        return;
-      if (readError) {
-        this._clearCurrentClipboardEntry(false);
-        if (readError.code === 'size-limit')
-          this._showNotification(readError.message, '');
-        return;
-      }
-      if (!text && restoreEmpty && this.entries.last()) {
-        const mimetypes =
-          this.selection.get_mimetypes(
-            Meta.SelectionType.SELECTION_CLIPBOARD,
-          ) || [];
-        // Restore only an empty/text-only clipboard, never images or other data.
+    let secret = false;
+    const secretVersion = this._secretCaptureVersion;
+    this._readClipboard(
+      St.ClipboardType.CLIPBOARD,
+      (_, text, readError) => {
         if (
-          !mimetypes.length ||
-          (text === '' && mimetypes.every(isPlainTextTarget))
-        ) {
-          this._setCurrentClipboardEntry(this.entries.last(), true);
+          this._destroyed ||
+          PRIVATE_MODE ||
+          epoch !== (this._clipboardQueryEpoch || 0) ||
+          generation !== (this._clipboardGeneration || 0)
+        )
+          return;
+        if (readError) {
+          this._clearCurrentClipboardEntry(false);
+          if (readError.code === 'size-limit')
+            this._showNotification(readError.message, '');
           return;
         }
-      }
-      this._processClipboardContent(text, true, externalCopy);
-    });
+        if (secret) {
+          this._clearCurrentClipboardEntry(false);
+          if (
+            text &&
+            this._temporarySecrets &&
+            secretVersion === this._secretCaptureVersion
+          )
+            this._rememberSecret(text, generation);
+          return;
+        }
+        if (!text && restoreEmpty && this.entries.last()) {
+          const mimetypes =
+            this.selection.get_mimetypes(
+              Meta.SelectionType.SELECTION_CLIPBOARD,
+            ) || [];
+          // Restore only an empty/text-only clipboard, never images or other data.
+          if (
+            !mimetypes.length ||
+            (text === '' && mimetypes.every(isPlainTextTarget))
+          ) {
+            this._setCurrentClipboardEntry(this.entries.last(), true);
+            return;
+          }
+        }
+        this._processClipboardContent(text, true, externalCopy);
+      },
+      {
+        onSecret: () => {
+          secret = true;
+          return (
+            this._temporarySecrets &&
+            !!this._clipboardOwnerSince &&
+            !this.selection
+              .get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD)
+              ?.some((m) => m.startsWith('application/x-paste-board-'))
+          );
+        },
+      },
+    );
   }
 
   _queryPrimaryClipboard() {
@@ -3977,13 +4262,56 @@ class ClipboardIndicator extends PanelMenu.Button {
 
   _setupSelectionChangeListener() {
     this.selection = Shell.Global.get().get_display().get_selection();
+    this._markedOwner = !!this.selection
+      .get_mimetypes?.(Meta.SelectionType.SELECTION_CLIPBOARD)
+      ?.some((mime) => mime.toLowerCase() === SECRET_HINT.toLowerCase());
     this._selectionOwnerChangedId = this.selection.connect(
       'owner-changed',
-      (_, selectionType) => {
+      (_, selectionType, source) => {
         if (selectionType === Meta.SelectionType.SELECTION_CLIPBOARD) {
+          // Mutter can take over a disappearing owner's plain text without its
+          // original marker. Do not record that cached offer as a new copy.
+          const inherited = !!(
+            source &&
+            this._lostMarkedOwner &&
+            source instanceof Meta.SelectionSourceMemory
+          );
+          const orphanedTransfer = inherited && this._lostSecretToken;
+          this._lostMarkedOwner = !source && this._markedOwner;
+          this._lostSecretToken = !source && this._ownerSecretToken;
+          const formats = source?.get_mimetypes() || [];
+          this._ownerSecretToken = formats.find(
+            (mime) =>
+              mime.startsWith('application/x-paste-board-') &&
+              this._secretSection
+                ?._getMenuItems()
+                .some(
+                  (row) =>
+                    row.entry.token === mime ||
+                    this._quickPasteState?.secretToken === mime,
+                ),
+          );
+          this._inheritedSecret = inherited;
+          this._markedOwner =
+            inherited ||
+            formats.some(
+              (mime) => mime.toLowerCase() === SECRET_HINT.toLowerCase(),
+            );
+          this._clipboardOwnerSince = GLib.get_monotonic_time();
           this._clipboardGeneration = (this._clipboardGeneration || 0) + 1;
+          if (orphanedTransfer && !this._quickPasteRestoring) {
+            this._setClipboardText('');
+            return;
+          }
           if (this._quickPasteRestoring) return;
           if (this._quickPasteState) {
+            if (this._quickPasteState.secretToken) {
+              if (!this._hasClipboardToken(this._quickPasteState.secretToken)) {
+                this._quickPasteState.changed = true;
+                this._pendingClipboardCopy = true;
+              }
+              return;
+            }
             if (this._quickPasteState.owned) {
               this._quickPasteState.changed = true;
               this._clearCurrentClipboardEntry(false);
@@ -4094,6 +4422,7 @@ class ClipboardIndicator extends PanelMenu.Button {
     this._applyPasteSetVisibility();
 
     if (PRIVATE_MODE) {
+      this._forgetSecrets?.();
       for (const read of this._clipboardReads || []) read.cancel();
       this._commandPreviews?.clear();
       this._generatedTabs?.clear();
@@ -4142,6 +4471,9 @@ class ClipboardIndicator extends PanelMenu.Button {
   }
 
   _fetchSettings() {
+    this._temporarySecrets = this.settings.get_boolean(
+      SettingsFields.TEMPORARY_SECRETS,
+    );
     this._searchAllTabs = this.settings.get_boolean(
       SettingsFields.SEARCH_ALL_TABS,
     );
@@ -4198,6 +4530,9 @@ class ClipboardIndicator extends PanelMenu.Button {
     const prevSearchAllTabs = this._searchAllTabs;
 
     this._fetchSettings();
+    if (!this._temporarySecrets) {
+      this._forgetSecrets?.();
+    }
     if (!this._pathEnabled && this._pathExplorer?.actor.visible)
       this._leavePathMode(true);
     if (prevItemLimit !== MAX_REGISTRY_LENGTH)

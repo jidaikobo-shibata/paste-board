@@ -16,6 +16,8 @@ Download or clone this repository and run `make install` from its directory.
 Building from source requires GNU Make, gettext, and GLib's
 `glib-compile-schemas`. Command features use GJS and the system utilities `setsid` and `kill`.
 
+Pasting masked items uses the system GTK 3 GJS bindings.
+
 Keep the downloaded directory in place. Log out and back in, then enable
 **Paste Board for GNOME** in the Extensions app.
 
@@ -102,6 +104,10 @@ excluded. Import adds sets to your existing ones and optionally restores
 preferences and shortcuts. Automatic execution is disabled for imported commands.
 
 ## Privacy
+
+Copies marked confidential by the source app appear as “Confidential item” for
+90 seconds. These items stay in memory and are excluded from search and
+diagnostics. Turn off temporary retention in preferences to skip them entirely.
 
 Private mode pauses history collection and command execution. Preferences can
 clear history on logout while keeping paste sets. Recovery backups may remain;

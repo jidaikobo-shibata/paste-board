@@ -2367,6 +2367,7 @@ test('deleting a row while a new clipboard owner is being read leaves the clipbo
       '_clearCurrentClipboardEntry',
     ],
     {
+      GLib: { get_monotonic_time: () => 1 },
       Shell: {
         Global: {
           get: () => ({

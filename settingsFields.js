@@ -13,6 +13,7 @@ const SettingsFields = {
   TOPBAR_PREVIEW_SIZE: 'topbar-preview-size',
   TOPBAR_DISPLAY_MODE_ID: 'display-mode',
   DISABLE_DOWN_ARROW: 'disable-down-arrow',
+  TEMPORARY_SECRETS: 'temporary-secrets',
   SHOW_FALLBACK_BUBBLE: 'show-fallback-bubble',
   ALLOW_TEXT_ONLY_FALLBACK: 'allow-text-only-fallback',
   PATH_COMPLETION: 'path-completion',

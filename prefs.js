@@ -238,6 +238,24 @@ export default class ClipboardHistoryPrefs extends ExtensionPreferences {
       'active',
       Gio.SettingsBindFlags.DEFAULT,
     );
+    const temporarySecrets = new Gtk.Switch();
+    const secretLabel = new Gtk.Label({
+      label: _('Keep confidential copies masked for 90 seconds'),
+      xalign: 0,
+      hexpand: true,
+      wrap: true,
+    });
+    secretLabel.set_mnemonic_widget(temporarySecrets);
+    addRow(secretLabel, temporarySecrets);
+    temporarySecrets.set_tooltip_text(
+      _('When off, confidential copies are excluded from history.'),
+    );
+    settings.bind(
+      Fields.TEMPORARY_SECRETS,
+      temporarySecrets,
+      'active',
+      Gio.SettingsBindFlags.DEFAULT,
+    );
     addRow(stripTextLabel, field_strip_text);
     addRow(pasteOnSelectionLabel, field_paste_on_selection);
     const fallback = new Gtk.Switch();

@@ -1,6 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import { MAX_TEXT_BYTES } from './inputLimits.js';
+import { SECRET_HINT } from './secretClipboard.js';
 import { _ } from './i18n.js';
 
 export const DIAGNOSTIC_PATH =
@@ -85,7 +86,7 @@ export async function collectDiagnostic(
   type,
   historyText,
   cancellable,
-  { application = null } = {},
+  { application = null, confidential = false } = {},
 ) {
   const report = {
     format: 'paste-board-clipboard-diagnostic',
@@ -109,6 +110,15 @@ export async function collectDiagnostic(
     report.clipboard.formats = formats
       .slice(0, 64)
       .map((mime) => mime.slice(0, 256));
+    if (
+      confidential ||
+      formats.some((mime) => mime.toLowerCase() === SECRET_HINT.toLowerCase())
+    ) {
+      report.historyHead.text = null;
+      report.clipboard.incomplete = true;
+      report.finishedAt = new Date().toISOString();
+      return report;
+    }
     const targets = formats.filter(isText).slice(0, 8);
     let remaining = MAX_TEXT_BYTES;
     for (const mime of targets) {
@@ -122,6 +132,7 @@ export async function collectDiagnostic(
         remaining,
         cancellable,
       );
+      if (report.clipboard.changedDuringCapture) break;
       remaining -= result.bytes;
       report.clipboard.results.push(result);
     }
@@ -294,13 +305,14 @@ export class DiagnosticService {
       () => cancellable.cancel(),
     );
     try {
-      const { selection, type, historyText, application } = this.snapshot();
+      const { selection, type, historyText, application, confidential } =
+        this.snapshot();
       const report = await collectDiagnostic(
         selection,
         type,
         historyText,
         cancellable,
-        { application },
+        { application, confidential },
       );
       const path = await saveDiagnostic(report, cancellable);
       invocation.return_value(new GLib.Variant('(s)', [path]));

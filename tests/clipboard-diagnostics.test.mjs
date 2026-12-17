@@ -52,6 +52,15 @@ function fake(formats, value) {
   };
 }
 async function main() {
+  const marked = fake(['text/plain', 'x-kde-passwordManagerHint'], {});
+  const redacted = await collectDiagnostic(
+    marked,
+    1,
+    'dummy',
+    new Gio.Cancellable(),
+  );
+  equal(marked.calls, []);
+  equal(redacted.historyHead.text, null);
   const bytes = new TextEncoder().encode('秘密\n日本語\n');
   const selection = fake(
     ['text/plain', 'image/png', 'text/html', 'UTF8_STRING'],

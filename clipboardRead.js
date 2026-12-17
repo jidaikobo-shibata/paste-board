@@ -1,5 +1,6 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import { SECRET_HINT } from './secretClipboard.js';
 import { _ } from './i18n.js';
 import { MAX_TEXT_BYTES } from './inputLimits.js';
 
@@ -27,10 +28,12 @@ export function readClipboardText(
     timeoutMs = 3000,
     requireRestorableText = false,
     allowTextOnlyFallback = false,
+    onSecret = null,
   } = {},
 ) {
   const cancellable = new Gio.Cancellable();
   let cancel;
+  let secret = false;
   const promise = new Promise((resolve, reject) => {
     let settled = false;
     let timer;
@@ -45,8 +48,9 @@ export function readClipboardText(
     };
     let readFailure = _('Could not read clipboard text.');
     let hasTextTarget = false;
+    let checkingHint = false;
     const unreadable = (error = new Error(readFailure)) => {
-      if (hasTextTarget && allowTextOnlyFallback)
+      if (hasTextTarget && allowTextOnlyFallback && !checkingHint && !secret)
         error.code = 'previous-text-unavailable';
       finish(error);
     };
@@ -162,7 +166,49 @@ export function readClipboardText(
           Promise.resolve().then(tryNext);
         }
       };
-      tryNext();
+      const hint = types.find(
+        (mime) => mime.toLowerCase() === SECRET_HINT.toLowerCase(),
+      );
+      if (!hint) {
+        tryNext();
+        return;
+      }
+      // An unreadable hint must never downgrade a potentially secret offer.
+      checkingHint = true;
+      const marker = Gio.MemoryOutputStream.new_resizable();
+      selection.transfer_async(
+        type,
+        hint,
+        16,
+        marker,
+        cancellable,
+        (source, result) => {
+          try {
+            source.transfer_finish(result);
+            if (settled) return;
+            marker.close(null);
+            const value = new TextDecoder('utf-8', { fatal: true }).decode(
+              marker.steal_as_bytes().get_data(),
+            );
+            checkingHint = false;
+            // Some Wayland owners advertise the hint but return no bytes.
+            if (!value || value.replace(/\0$/, '') === 'secret') {
+              secret = true;
+              if (!onSecret?.()) {
+                const error = new Error(
+                  _('Paste skipped to protect a confidential clipboard item.'),
+                );
+                error.code = 'secret-clipboard';
+                finish(error);
+                return;
+              }
+            }
+            tryNext();
+          } catch {
+            finish(new Error(readFailure));
+          }
+        },
+      );
     } catch {
       unreadable();
     }
