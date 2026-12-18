@@ -313,6 +313,51 @@ export default class extends Extension {
       'new ordinary copy',
     );
     await wait(() => owner.entries.last()?.text === 'new ordinary copy');
+    // Give this synthetic entry a short remaining lifetime so the real expiry
+    // callback also runs after an interrupted re-copy.
+    owner._clipboardOwnerSince = GLib.get_monotonic_time() - 117_000_000;
+    owner._rememberSecret('synthetic re-copy', owner._clipboardGeneration);
+    const recopy = owner._secretEntries[0];
+    const originalDeadline = recopy.deadline;
+    owner.settings.set_boolean('paste-on-selection', false);
+    owner.menu.open();
+    await delay(150);
+    owner._activatePasteEntry(recopy);
+    await wait(() => !owner._quickPasteBusy && recopy.transfer);
+    const originalProvider = recopy.transfer;
+    owner.menu.open();
+    await delay(150);
+    owner._activatePasteEntry(recopy);
+    // Close before the provider receives the Shift tap needed for handover.
+    for (let i = 0; i < 500 && !recopy.pendingTransfer; i++) await delay(1);
+    assert(
+      recopy.pendingTransfer &&
+        owner._hasClipboardToken(originalProvider.token),
+      'Expected original provider during re-copy preparation',
+    );
+    owner.menu.close();
+    await wait(() => !owner._quickPasteBusy);
+    assert(
+      recopy.transfer === originalProvider &&
+        !recopy.pendingTransfer &&
+        recopy.deadline === originalDeadline &&
+        owner._hasClipboardToken(originalProvider.token) &&
+        (await clipboard()) === recopy.text,
+      'Cancelled re-copy discarded the existing clipboard',
+    );
+    await wait(() => !recopy.text);
+    assert(
+      !(await clipboard()) && !owner._hasClipboardToken(originalProvider.token),
+      'Cancelled re-copy left clipboard data after original expiry',
+    );
+    owner.settings.set_boolean('paste-on-selection', true);
+    St.Clipboard.get_default().set_text(
+      St.ClipboardType.CLIPBOARD,
+      'new ordinary copy',
+    );
+    await wait(
+      () => owner._currentClipboardEntry?.text === 'new ordinary copy',
+    );
     owner.settings.set_boolean('temporary-secrets', false);
     await wait(() => !owner._secretEntries.length);
     assert(!secret.text, 'Revoked entry retained its text');

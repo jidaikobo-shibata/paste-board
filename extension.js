@@ -3938,9 +3938,13 @@ class ClipboardIndicator extends PanelMenu.Button {
     if (entry.timer) GLib.Source.remove(entry.timer);
     entry.timer = null;
     entry.text = '';
-    const token = entry.transfer?.token;
-    if (this._canRevokeSecretOffer(token)) this._revokeSecretOffer(token);
-    entry.transfer?.stop();
+    for (const transfer of [entry.transfer, entry.pendingTransfer]) {
+      if (!transfer) continue;
+      if (this._canRevokeSecretOffer(transfer.token))
+        this._revokeSecretOffer(transfer.token);
+      transfer.stop();
+    }
+    entry.pendingTransfer = null;
     entry.transfer = null;
     this._secretEntries.splice(this._secretEntries.indexOf(entry), 1);
     entry.menuItem?.destroy();
@@ -4093,13 +4097,12 @@ class ClipboardIndicator extends PanelMenu.Button {
       state.keepClipboard = keepClipboard;
       const token = 'application/x-paste-board-' + GLib.uuid_string_random();
       state.secretToken = token;
-      const previousTransfer = entry.transfer;
       const transfer = publishSecret(
         entry,
         this.extension.path + '/secretProvider.js',
         token,
       );
-      entry.transfer = transfer;
+      entry.pendingTransfer = transfer;
       transfer.done.catch(() => {
         failed = true;
       });
@@ -4108,8 +4111,9 @@ class ClipboardIndicator extends PanelMenu.Button {
         if (this._hasClipboardToken(token) && state.original == null)
           this._setClipboardText('');
         this._finishQuickPaste(true);
+        if (entry.pendingTransfer === transfer) entry.pendingTransfer = null;
+        if (entry.transfer === transfer) entry.transfer = null;
         transfer.stop();
-        previousTransfer?.stop();
       };
       this._quickPasteTimer = GLib.timeout_add(0, 15, () => {
         try {
@@ -4157,6 +4161,10 @@ class ClipboardIndicator extends PanelMenu.Button {
             }
           }
           if (!owns || focus !== target) return GLib.SOURCE_CONTINUE;
+          // Retire the old provider only after the replacement owns the selection.
+          const previousTransfer = entry.transfer;
+          entry.transfer = transfer;
+          entry.pendingTransfer = null;
           previousTransfer?.stop();
           if (copyOnly) {
             if (closeAfterPaste) this.menu.close();
