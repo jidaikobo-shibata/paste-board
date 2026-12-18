@@ -260,6 +260,7 @@ class ClipboardIndicator extends PanelMenu.Button {
       });
     });
     this.menu.box.add_child(this._pathExplorer.actor);
+    this._panelGeneration = 0;
     this.menu.connect('open-state-changed', (self, open) => {
       // PopupMenuManager must receive grab changes, but they are not menu opens.
       if (this._changingPasteGrab || this._destroyed) return;
@@ -270,6 +271,7 @@ class ClipboardIndicator extends PanelMenu.Button {
         this._initialFocusCallbackId = undefined;
       }
       if (!open && !this.menu.isOpen) {
+        this._panelGeneration++;
         if (this._pathExplorer?.actor.visible) this._leavePathMode(false);
         this._tabContextMenu?.close();
         this._cancelPreviewPriorityUpdate();
@@ -2630,6 +2632,7 @@ class ClipboardIndicator extends PanelMenu.Button {
       this._quickPasteKeysHeld?.clear();
       return;
     }
+    const panelGeneration = this._panelGeneration;
     const epoch = this._clipboardQueryEpoch || 0;
     commitSelection =
       commitSelection && !this._keepMenuOpen && !entry.pasteSetItem;
@@ -2737,6 +2740,7 @@ class ClipboardIndicator extends PanelMenu.Button {
           }
           this._quickPasteTimer = undefined;
           this._quickPasteState = {
+            panelGeneration,
             original,
             text: entry.text,
             changed: false,
@@ -2922,6 +2926,7 @@ class ClipboardIndicator extends PanelMenu.Button {
       if (
         cleanedUp &&
         afterAction !== 'none' &&
+        state.panelGeneration === this._panelGeneration &&
         !state.changed &&
         !state.inputRecoveryFailed &&
         !PRIVATE_MODE &&

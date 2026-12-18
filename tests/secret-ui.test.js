@@ -285,6 +285,39 @@ export default class extends Extension {
     await wait(() => owner._currentClipboardEntry === ordinary);
     assertOrder();
 
+    owner.settings.set_boolean('keep-menu-open', true);
+    owner.menu.open();
+    await delay(150);
+    const sendBeforeReopen = owner._sendQuickPasteKeys;
+    const savedAction = owner._pasteAfterAction;
+    owner._pasteAfterAction = 'enter';
+    let reopened = false;
+    owner._sendQuickPasteKeys = function (...args) {
+      sendBeforeReopen.apply(this, args);
+      GLib.timeout_add(0, 55, () => {
+        owner.menu.close();
+        owner.menu.open();
+        reopened = owner.menu.isOpen;
+        return GLib.SOURCE_REMOVE;
+      });
+    };
+    try {
+      const before = read(root + '/generated-pasted');
+      owner._activatePasteEntry(secret);
+      await wait(() => !owner._quickPasteBusy);
+      assert(
+        reopened &&
+          read(root + '/generated-pasted') === before + secret.text &&
+          (await clipboard()) === ordinary.text,
+        'Reopening the panel must cancel the previous Enter while restoring the clipboard',
+      );
+    } finally {
+      owner._sendQuickPasteKeys = sendBeforeReopen;
+      owner._pasteAfterAction = savedAction;
+      owner.menu.close();
+      owner.settings.set_boolean('keep-menu-open', false);
+    }
+
     const pasteAtExpiry = async (candidate, newerCopy) => {
       if (!owner.menu.isOpen) owner.menu.open();
       await delay(120);
