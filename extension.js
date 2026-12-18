@@ -4031,6 +4031,14 @@ class ClipboardIndicator extends PanelMenu.Button {
     if (!this.searchEntry.get_text()) this._ensureHistoryRows();
   }
 
+  _promoteSecret(entry) {
+    const index = this._secretEntries.indexOf(entry);
+    if (index < 0) return;
+    this._secretEntries.splice(index, 1);
+    entry.historyOrder = ++this._historySequence;
+    this._secretEntries.unshift(entry);
+  }
+
   _addSecretRow(entry, position) {
     const row = new PopupMenu.PopupMenuItem(_('Confidential item'), {
       hover: false,
@@ -4153,6 +4161,16 @@ class ClipboardIndicator extends PanelMenu.Button {
           if (copyOnly) {
             if (closeAfterPaste) this.menu.close();
           } else this._sendQuickPasteKeys(closeAfterPaste, shortcut);
+          if (
+            state.keepClipboard &&
+            !state.changed &&
+            this._hasClipboardToken(token)
+          ) {
+            // The confidential clipboard owner is tracked by its transfer token.
+            this._clearCurrentClipboardEntry(false);
+            this._promoteSecret(entry);
+            if (!this.searchEntry.get_text()) this._ensureHistoryRows();
+          }
           state.original ??= '';
           this._quickPasteTimer = GLib.timeout_add(0, 100, () => {
             this._quickPasteTimer = undefined;
@@ -4349,7 +4367,7 @@ class ClipboardIndicator extends PanelMenu.Button {
     )
       this._moveEntryFirst(current);
     if (!selectEntry && !current && this._secretEntries?.length) {
-      const index = this._secretEntries.findIndex(
+      const secret = this._secretEntries.find(
         (item) =>
           item.generation === this._clipboardGeneration ||
           (this._inheritedSecret &&
@@ -4357,11 +4375,7 @@ class ClipboardIndicator extends PanelMenu.Button {
           (this._ownerSecretToken &&
             item.transfer?.token === this._ownerSecretToken),
       );
-      if (index >= 0) {
-        const [secret] = this._secretEntries.splice(index, 1);
-        secret.historyOrder = ++this._historySequence;
-        this._secretEntries.unshift(secret);
-      }
+      if (secret) this._promoteSecret(secret);
     }
     this._pruneOldestEntries();
 

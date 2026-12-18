@@ -234,6 +234,42 @@ export default class extends Extension {
     owner.searchEntry.set_text('');
     assertOrder();
 
+    const ordinary = owner.entries.last();
+    const deadline = secret.deadline;
+    const beforePaste = read(root + '/generated-pasted');
+    owner._activatePasteEntry(secret);
+    await wait(() => !owner._quickPasteBusy);
+    assert(
+      (await clipboard()) === ordinary.text &&
+        owner._currentClipboardEntry === ordinary &&
+        read(root + '/generated-pasted') === beforePaste + secret.text &&
+        secret.deadline === deadline,
+      'Temporary paste must restore the ordinary clipboard and retain the deadline',
+    );
+    assertOrder();
+
+    owner.settings.set_boolean('paste-on-selection', false);
+    owner.menu.open();
+    await delay(150);
+    owner._activatePasteEntry(secret);
+    await wait(() => !owner._quickPasteBusy);
+    assert(
+      (await clipboard()) === secret.text &&
+        read(root + '/generated-pasted') === beforePaste + secret.text &&
+        owner._ownerSecretToken === secret.transfer?.token &&
+        !owner._currentClipboardEntry &&
+        owner._visiblePasteCandidates()[0]?.entry === secret &&
+        secret.deadline === deadline,
+      'Copy-only must track the masked clipboard owner at the head without renewing its deadline',
+    );
+    owner.settings.set_boolean('paste-on-selection', true);
+    St.Clipboard.get_default().set_text(
+      St.ClipboardType.CLIPBOARD,
+      ordinary.text,
+    );
+    await wait(() => owner._currentClipboardEntry === ordinary);
+    assertOrder();
+
     const pasteAtExpiry = async (candidate, newerCopy) => {
       if (!owner.menu.isOpen) owner.menu.open();
       await delay(120);
