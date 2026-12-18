@@ -9,7 +9,7 @@ import Gdk from 'gi://Gdk?version=3.0';
 import { SECRET_HINT, MAX_SECRET_MINUTES } from './secretClipboard.js';
 import { MAX_TEXT_BYTES } from './inputLimits.js';
 
-const [token, deadlineArg] = ARGV;
+const [token, deadlineArg, expectedToken] = ARGV;
 const deadline = Number(deadlineArg);
 const remaining = () =>
   Math.ceil((deadline - GLib.get_monotonic_time()) / 1000);
@@ -70,6 +70,13 @@ surface.connect('key-release-event', (_w, event) => {
     remaining() <= 0
   )
     return false;
+  if (
+    expectedToken &&
+    !Gtk.Clipboard.get(selection).wait_is_target_available(atom(expectedToken))
+  ) {
+    loop.quit();
+    return true;
+  }
   published = Gtk.selection_owner_set_for_display(
     surface.get_display(),
     surface,

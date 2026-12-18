@@ -145,30 +145,33 @@ export default class extends Extension {
       owner._secretEntries.length === 1 && !owner.entries.last(),
       'Own copy was recorded',
     );
-    const marker = Gio.MemoryOutputStream.new_resizable();
-    await new Promise((resolve, reject) =>
-      owner.selection.transfer_async(
-        1,
-        'x-kde-passwordManagerHint',
-        64,
-        marker,
-        null,
-        (src, res) => {
-          try {
-            src.transfer_finish(res);
-            resolve();
-          } catch (error) {
-            reject(error);
-          }
-        },
-      ),
-    );
-    marker.close(null);
-    assert(
-      new TextDecoder().decode(marker.steal_as_bytes().get_data()) === 'secret',
-      'Replayed marker must contain secret',
-    );
-
+    const assertSecretMarker = async () => {
+      const marker = Gio.MemoryOutputStream.new_resizable();
+      await new Promise((resolve, reject) =>
+        owner.selection.transfer_async(
+          1,
+          'x-kde-passwordManagerHint',
+          64,
+          marker,
+          null,
+          (src, res) => {
+            try {
+              src.transfer_finish(res);
+              resolve();
+            } catch (error) {
+              reject(error);
+            }
+          },
+        ),
+      );
+      marker.close(null);
+      assert(
+        new TextDecoder().decode(marker.steal_as_bytes().get_data()) ===
+          'secret',
+        'Replayed marker must contain secret',
+      );
+    };
+    await assertSecretMarker();
     const clipboard = () =>
       new Promise((resolve) =>
         St.Clipboard.get_default().get_text(
@@ -200,6 +203,82 @@ export default class extends Extension {
     owner._clipboardOwnerSince = GLib.get_monotonic_time();
     owner._rememberSecret('another synthetic item', owner._clipboardGeneration);
     const another = owner._secretEntries[0];
+    const beforeSwitch = read(root + '/generated-pasted');
+    const firstDeadline = secret.deadline;
+    const cancelSwitch = async (onHandover = () => owner.menu.open()) => {
+      let cancelled = false;
+      owner.menu.open();
+      await delay(150);
+      const signal = owner.selection.connect('owner-changed', () => {
+        if (
+          !cancelled &&
+          another.pendingTransfer &&
+          owner._hasClipboardToken(another.pendingTransfer.token)
+        ) {
+          cancelled = true;
+          owner.menu.close();
+          onHandover();
+        }
+      });
+      try {
+        owner._activatePasteEntry(another);
+        await wait(() => !owner._quickPasteBusy);
+        assert(
+          cancelled && read(root + '/generated-pasted') === beforeSwitch,
+          'Expected cancellation before paste',
+        );
+      } finally {
+        owner.selection.disconnect(signal);
+      }
+    };
+    await cancelSwitch();
+    assert(
+      (await clipboard()) === secret.text &&
+        secret.text &&
+        secret.deadline === firstDeadline &&
+        owner._hasClipboardToken(secret.transfer.token),
+      'Cancelling a confidential switch must restore the previous marked offer',
+    );
+    await assertSecretMarker();
+
+    await cancelSwitch(() => {});
+    assert(
+      !owner.menu.isOpen &&
+        (await clipboard()) === secret.text &&
+        secret.deadline === firstDeadline,
+      'Rollback must also work when the panel stays closed',
+    );
+
+    // Replace B while the rollback provider is still preparing A.
+    await cancelSwitch(() => {
+      GLib.timeout_add(0, 1, () => {
+        if (!owner._quickPasteBusy) return GLib.SOURCE_REMOVE;
+        if (!secret.pendingTransfer) return GLib.SOURCE_CONTINUE;
+        St.Clipboard.get_default().set_text(
+          St.ClipboardType.CLIPBOARD,
+          'external during rollback',
+        );
+        return GLib.SOURCE_REMOVE;
+      });
+    });
+    assert(
+      (await clipboard()) === 'external during rollback',
+      'Rollback overwrote a new external copy',
+    );
+    owner.settings.set_boolean('paste-on-selection', false);
+    owner.menu.open();
+    await delay(150);
+    owner._activatePasteEntry(secret);
+    await wait(() => !owner._quickPasteBusy);
+    assert(
+      (await clipboard()) === secret.text,
+      'Failed to prepare expiry check',
+    );
+    await cancelSwitch(() => owner._forgetSecret(secret));
+    assert(
+      !(await clipboard()) && !secret.text,
+      'Removed confidential item was restored',
+    );
     owner.settings.set_boolean('paste-on-selection', false);
     owner.menu.open();
     await delay(150);

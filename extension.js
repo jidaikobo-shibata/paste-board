@@ -4096,7 +4096,6 @@ class ClipboardIndicator extends PanelMenu.Button {
   ) {
     const state = this._quickPasteState;
     const epoch = this._clipboardQueryEpoch || 0;
-    let failed = false;
     try {
       if (!entry.text || GLib.get_monotonic_time() >= entry.deadline) {
         this._finishQuickPaste(true);
@@ -4121,86 +4120,74 @@ class ClipboardIndicator extends PanelMenu.Button {
       }
       this._suspendQuickPasteInput();
       state.keepClipboard = keepClipboard;
-      const token = 'application/x-paste-board-' + GLib.uuid_string_random();
-      state.secretToken = token;
-      const transfer = publishSecret(
-        entry,
-        this.extension.path + '/secretProvider.js',
-        token,
-      );
-      entry.pendingTransfer = transfer;
-      transfer.done.catch(() => {
-        failed = true;
-      });
-      let attempts = 0;
-      const abort = () => {
-        state.keepClipboard = false;
-        if (this._hasClipboardToken(token) && state.original == null)
-          this._setClipboardText('');
-        this._finishQuickPaste(true);
-        if (entry.pendingTransfer === transfer) entry.pendingTransfer = null;
-        if (entry.transfer === transfer) entry.transfer = null;
-        transfer.stop();
+      const originalToken = this._ownerSecretToken;
+      const original =
+        originalToken && this._hasClipboardToken(originalToken)
+          ? this._secretEntries.find(
+              (item) => item.transfer?.token === originalToken,
+            )
+          : null;
+      const panelOpen = () =>
+        this.menu.isOpen && state.panelGeneration === this._panelGeneration;
+      const abort = (transfer) => {
+        const cleanup = () => {
+          state.keepClipboard = false;
+          if (
+            transfer &&
+            this._hasClipboardToken(transfer.token) &&
+            state.original == null
+          )
+            this._setClipboardText('');
+          this._finishQuickPaste(true);
+          this._discardSecretTransfer(entry, transfer);
+        };
+        if (
+          !transfer ||
+          state.changed ||
+          !original?.text ||
+          GLib.get_monotonic_time() >= original.deadline ||
+          !this._hasClipboardToken(transfer.token)
+        ) {
+          cleanup();
+          return;
+        }
+
+        // B is still ours. Publish A with its existing deadline and secret marker.
+        // Keep B alive until the new offer has actually replaced it.
+        if (this.menu.isOpen) this._suspendQuickPasteInput();
+        this._prepareSecretTransfer(
+          original,
+          target,
+          () => true,
+          () => {
+            this._discardSecretTransfer(entry, transfer);
+            state.keepClipboard = true;
+            this._clearCurrentClipboardEntry(false);
+            this._promoteSecret(original);
+            if (!this.searchEntry.get_text()) this._ensureHistoryRows();
+            this._finishQuickPaste(true);
+          },
+          (failed) => {
+            if (failed && this._hasClipboardToken(failed.token))
+              this._setClipboardText('');
+            this._discardSecretTransfer(original, failed);
+            cleanup();
+          },
+          transfer.token,
+        );
       };
-      this._quickPasteTimer = GLib.timeout_add(0, 15, () => {
-        try {
-          const focus = global.display.focus_window;
-          const owns = this._hasClipboardToken(token);
-          if (owns) state.clipboardWriteAttempted = true;
-          if (
-            failed ||
-            state.changed ||
-            !this.menu.isOpen ||
-            state.panelGeneration !== this._panelGeneration ||
-            !entry.text ||
-            GLib.get_monotonic_time() >= entry.deadline ||
-            ++attempts > 150 ||
-            (focus && focus !== target && !transfer.client.owns_window(focus))
-          ) {
-            this._quickPasteTimer = undefined;
-            abort();
-            if (failed || attempts > 150)
-              this._showNotification(
-                _('Could not paste'),
-                _(
-                  'Could not provide the confidential item to the application.',
-                ),
-              );
-            return GLib.SOURCE_REMOVE;
-          }
-          if (
-            !owns &&
-            focus &&
-            transfer.client.owns_window(focus) &&
-            !state.triggeredProvider
-          ) {
-            state.triggeredProvider = true;
-            // A Shift tap supplies the provider's Wayland input serial.
-            this._sendKeyCodes([42]);
-          }
-          if (!owns && focus === target && !state.activatedProvider) {
-            const providerWindow = global
-              .get_window_actors()
-              .map((actor) => actor.meta_window)
-              .find((window) => transfer.client.owns_window(window));
-            if (providerWindow?.get_compositor_private()?.mapped) {
-              state.activatedProvider = true;
-              providerWindow.activate(global.get_current_time());
-            }
-          }
-          if (!owns || focus !== target) return GLib.SOURCE_CONTINUE;
-          // Retire the old provider only after the replacement owns the selection.
-          const previousTransfer = entry.transfer;
-          entry.transfer = transfer;
-          entry.pendingTransfer = null;
-          previousTransfer?.stop();
+      this._prepareSecretTransfer(
+        entry,
+        target,
+        panelOpen,
+        (transfer) => {
           if (copyOnly) {
             if (closeAfterPaste) this.menu.close();
           } else this._sendQuickPasteKeys(closeAfterPaste, shortcut);
           if (
             state.keepClipboard &&
             !state.changed &&
-            this._hasClipboardToken(token)
+            this._hasClipboardToken(transfer.token)
           ) {
             // The confidential clipboard owner is tracked by its transfer token.
             this._clearCurrentClipboardEntry(false);
@@ -4213,17 +4200,112 @@ class ClipboardIndicator extends PanelMenu.Button {
             copyOnly ? 'none' : afterAction,
             epoch,
           );
-        } catch (error) {
-          this._quickPasteTimer = undefined;
-          abort();
-          this._showNotification(_('Could not paste'), error.message);
-        }
-        return GLib.SOURCE_REMOVE;
-      });
+        },
+        abort,
+      );
     } catch (error) {
       this._finishQuickPaste(true);
       this._showNotification(_('Could not paste'), error.message);
     }
+  }
+
+  _discardSecretTransfer(entry, transfer) {
+    if (!transfer) return;
+    if (entry.pendingTransfer === transfer) entry.pendingTransfer = null;
+    if (entry.transfer === transfer) entry.transfer = null;
+    transfer.stop();
+  }
+
+  _prepareSecretTransfer(
+    entry,
+    target,
+    canContinue,
+    ready,
+    abort,
+    expectedToken = null,
+  ) {
+    const state = this._quickPasteState;
+    const token = 'application/x-paste-board-' + GLib.uuid_string_random();
+    let transfer;
+    try {
+      transfer = publishSecret(
+        entry,
+        this.extension.path + '/secretProvider.js',
+        token,
+        expectedToken,
+      );
+    } catch (error) {
+      abort(null);
+      this._showNotification(_('Could not paste'), error.message);
+      return;
+    }
+    state.secretToken = token;
+    entry.pendingTransfer = transfer;
+    let failed = false;
+    let triggeredProvider = false;
+    let activatedProvider = false;
+    let attempts = 0;
+    transfer.done.catch(() => {
+      failed = true;
+    });
+    this._quickPasteTimer = GLib.timeout_add(0, 15, () => {
+      try {
+        const focus = global.display.focus_window;
+        const owns = this._hasClipboardToken(token);
+        if (owns) state.clipboardWriteAttempted = true;
+        if (
+          failed ||
+          state.changed ||
+          !canContinue() ||
+          !entry.text ||
+          GLib.get_monotonic_time() >= entry.deadline ||
+          ++attempts > 150 ||
+          (expectedToken && !owns && !this._hasClipboardToken(expectedToken)) ||
+          (focus && focus !== target && !transfer.client.owns_window(focus))
+        ) {
+          this._quickPasteTimer = undefined;
+          abort(transfer);
+          if (failed || attempts > 150)
+            this._showNotification(
+              _('Could not paste'),
+              _('Could not provide the confidential item to the application.'),
+            );
+          return GLib.SOURCE_REMOVE;
+        }
+        if (
+          !owns &&
+          focus &&
+          transfer.client.owns_window(focus) &&
+          !triggeredProvider
+        ) {
+          triggeredProvider = true;
+          // A Shift tap supplies the provider's Wayland input serial.
+          this._sendKeyCodes([42]);
+        }
+        if (!owns && focus === target && !activatedProvider) {
+          const providerWindow = global
+            .get_window_actors()
+            .map((actor) => actor.meta_window)
+            .find((window) => transfer.client.owns_window(window));
+          if (providerWindow?.get_compositor_private()?.mapped) {
+            activatedProvider = true;
+            providerWindow.activate(global.get_current_time());
+          }
+        }
+        if (!owns || focus !== target) return GLib.SOURCE_CONTINUE;
+        this._quickPasteTimer = undefined;
+        const previous = entry.transfer;
+        entry.transfer = transfer;
+        entry.pendingTransfer = null;
+        previous?.stop();
+        ready(transfer);
+      } catch (error) {
+        this._quickPasteTimer = undefined;
+        abort(transfer);
+        this._showNotification(_('Could not paste'), error.message);
+      }
+      return GLib.SOURCE_REMOVE;
+    });
   }
 
   _queryClipboard(externalCopy = false, restoreEmpty = false) {

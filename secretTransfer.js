@@ -4,7 +4,7 @@ import Meta from 'gi://Meta';
 
 // The helper is attached to this compositor even in a nested development Shell.
 // Keep stdin open after the single length-prefixed payload as a lifetime guard.
-export function publishSecret(entry, script, token) {
+export function publishSecret(entry, script, token, expectedToken = null) {
   const launcher = new Gio.SubprocessLauncher({
     flags: Gio.SubprocessFlags.STDIN_PIPE,
   });
@@ -12,7 +12,14 @@ export function publishSecret(entry, script, token) {
   const client = Meta.WaylandClient.new_subprocess(
     global.display.get_context(),
     launcher,
-    ['/usr/bin/gjs', '-m', script, token, String(entry.deadline)],
+    [
+      '/usr/bin/gjs',
+      '-m',
+      script,
+      token,
+      String(entry.deadline),
+      ...(expectedToken ? [expectedToken] : []),
+    ],
   );
   const process = client.get_subprocess();
   const stream = process.get_stdin_pipe();
