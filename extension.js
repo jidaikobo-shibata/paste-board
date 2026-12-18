@@ -4087,19 +4087,39 @@ class ClipboardIndicator extends PanelMenu.Button {
     keepClipboard,
   ) {
     const state = this._quickPasteState;
+    const finishAfterTransfer = () => {
+      this._quickPasteTimer = GLib.timeout_add(0, 100, () => {
+        this._quickPasteTimer = undefined;
+        const ok = this._finishQuickPaste(true);
+        if (
+          ok &&
+          !copyOnly &&
+          !state.changed &&
+          this.menu.isOpen &&
+          global.display.focus_window === target &&
+          this._keepMenuOpen
+        )
+          this._sendPostPasteAction(afterAction);
+        return GLib.SOURCE_REMOVE;
+      });
+    };
     let failed = false;
     try {
       if (!entry.text || GLib.get_monotonic_time() >= entry.deadline) {
         this._finishQuickPaste(true);
         return;
       }
-      if (
-        copyOnly &&
-        entry.transfer &&
-        this._hasClipboardToken(entry.transfer.token)
-      ) {
-        if (closeAfterPaste) this.menu.close();
-        this._finishQuickPaste(true);
+      if (entry.transfer && this._hasClipboardToken(entry.transfer.token)) {
+        if (copyOnly) {
+          if (closeAfterPaste) this.menu.close();
+          this._finishQuickPaste(true);
+        } else {
+          state.secretToken = entry.transfer.token;
+          state.keepClipboard = true;
+          this._suspendQuickPasteInput();
+          this._sendQuickPasteKeys(closeAfterPaste, shortcut);
+          finishAfterTransfer();
+        }
         return;
       }
       this._suspendQuickPasteInput();
@@ -4189,20 +4209,7 @@ class ClipboardIndicator extends PanelMenu.Button {
             if (!this.searchEntry.get_text()) this._ensureHistoryRows();
           }
           state.original ??= '';
-          this._quickPasteTimer = GLib.timeout_add(0, 100, () => {
-            this._quickPasteTimer = undefined;
-            const ok = this._finishQuickPaste(true);
-            if (
-              ok &&
-              !copyOnly &&
-              !state.changed &&
-              this.menu.isOpen &&
-              global.display.focus_window === target &&
-              this._keepMenuOpen
-            )
-              this._sendPostPasteAction(afterAction);
-            return GLib.SOURCE_REMOVE;
-          });
+          finishAfterTransfer();
         } catch (error) {
           this._quickPasteTimer = undefined;
           abort();

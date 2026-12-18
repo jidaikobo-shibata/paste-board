@@ -353,29 +353,36 @@ export default class extends Extension {
         recopy.deadline === originalDeadline,
       'Copy-only re-selection must reuse the active provider and original expiry',
     );
-    // Actual pasting still uses a transfer. Closing during its preparation must
-    // also leave the existing provider intact.
     owner.settings.set_boolean('paste-on-selection', true);
+    owner.settings.set_boolean('keep-menu-open', true);
     owner.menu.open();
     await delay(150);
+    const beforeReuse = read(root + '/generated-pasted');
     owner._activatePasteEntry(recopy);
-    // Close before the provider receives the Shift tap needed for handover.
-    for (let i = 0; i < 500 && !recopy.pendingTransfer; i++) await delay(1);
-    assert(
-      recopy.pendingTransfer &&
-        owner._hasClipboardToken(originalProvider.token),
-      'Expected original provider during re-copy preparation',
-    );
     owner.menu.close();
     await wait(() => !owner._quickPasteBusy);
     assert(
-      recopy.transfer === originalProvider &&
-        !recopy.pendingTransfer &&
-        recopy.deadline === originalDeadline &&
+      read(root + '/generated-pasted') === beforeReuse &&
+        recopy.transfer === originalProvider &&
         owner._hasClipboardToken(originalProvider.token) &&
         (await clipboard()) === recopy.text,
-      'Cancelled re-copy discarded the existing clipboard',
+      'Cancellation before paste must preserve the active clipboard',
     );
+    owner.menu.open();
+    await delay(150);
+    owner._activatePasteEntry(recopy);
+    await wait(() => !owner._quickPasteBusy);
+    assert(
+      read(root + '/generated-pasted') === beforeReuse + recopy.text &&
+        owner.menu.isOpen &&
+        recopy.transfer === originalProvider &&
+        owner._hasClipboardToken(originalProvider.token) &&
+        recopy.deadline === originalDeadline &&
+        (await clipboard()) === recopy.text,
+      'Pinned paste must reuse the provider and original deadline',
+    );
+    owner.menu.close();
+    owner.settings.set_boolean('keep-menu-open', false);
     await wait(() => !recopy.text);
     assert(
       !(await clipboard()) && !owner._hasClipboardToken(originalProvider.token),
