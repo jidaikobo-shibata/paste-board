@@ -253,6 +253,21 @@ export default class extends Extension {
     const deadline = secret.deadline;
     const beforePaste = read(root + '/generated-pasted');
     owner._activatePasteEntry(secret);
+    for (let i = 0; i < 500 && !secret.pendingTransfer; i++) await delay(1);
+    assert(
+      secret.pendingTransfer,
+      'Expected a confidential transfer in preparation',
+    );
+    owner.menu.close();
+    owner.menu.open();
+    await wait(() => !owner._quickPasteBusy);
+    assert(
+      !secret.pendingTransfer &&
+        (await clipboard()) === ordinary.text &&
+        read(root + '/generated-pasted') === beforePaste,
+      'Reopening during provider preparation must leave the target and clipboard intact',
+    );
+    owner._activatePasteEntry(secret);
     await wait(() => !owner._quickPasteBusy);
     assert(
       (await clipboard()) === ordinary.text &&
@@ -393,13 +408,14 @@ export default class extends Extension {
     const beforeReuse = read(root + '/generated-pasted');
     owner._activatePasteEntry(recopy);
     owner.menu.close();
+    owner.menu.open();
     await wait(() => !owner._quickPasteBusy);
     assert(
       read(root + '/generated-pasted') === beforeReuse &&
         recopy.transfer === originalProvider &&
         owner._hasClipboardToken(originalProvider.token) &&
         (await clipboard()) === recopy.text,
-      'Cancellation before paste must preserve the active clipboard',
+      'Reopening before paste must not revive the cancelled selection',
     );
     owner.menu.open();
     await delay(150);

@@ -2667,6 +2667,7 @@ class ClipboardIndicator extends PanelMenu.Button {
         PRIVATE_MODE ||
         epoch !== (this._clipboardQueryEpoch || 0) ||
         !this.menu.isOpen ||
+        panelGeneration !== this._panelGeneration ||
         generation !== (this._clipboardGeneration || 0)
       ) {
         this._endQuickPasteTracking();
@@ -2721,6 +2722,7 @@ class ClipboardIndicator extends PanelMenu.Button {
             PRIVATE_MODE ||
             epoch !== (this._clipboardQueryEpoch || 0) ||
             !this.menu.isOpen ||
+            panelGeneration !== this._panelGeneration ||
             global.display.focus_window !== target ||
             generation !== (this._clipboardGeneration || 0)
           ) {
@@ -4132,6 +4134,7 @@ class ClipboardIndicator extends PanelMenu.Button {
       });
       let attempts = 0;
       const abort = () => {
+        state.keepClipboard = false;
         if (this._hasClipboardToken(token) && state.original == null)
           this._setClipboardText('');
         this._finishQuickPaste(true);
@@ -4148,6 +4151,7 @@ class ClipboardIndicator extends PanelMenu.Button {
             failed ||
             state.changed ||
             !this.menu.isOpen ||
+            state.panelGeneration !== this._panelGeneration ||
             !entry.text ||
             GLib.get_monotonic_time() >= entry.deadline ||
             ++attempts > 150 ||
