@@ -3451,3 +3451,33 @@ test('preview priority updates coalesce and their idle source is cancelled', () 
   owner._queuePreviewPriorityUpdate();
   assert.equal(pending.length, 2);
 });
+
+test('cancelling a confidential switch after leaving the target skips the restore provider', () => {
+  const [owner] = instance(['_abortSecretPaste', '_secretTransferLostFocus'], {
+    global: { display: { focus_window: {} } },
+    GLib: { get_monotonic_time: () => 10 },
+  });
+  const transfer = { token: 'temporary', client: { owns_window: () => false } };
+  const entry = { transfer };
+  const state = { keepClipboard: true, original: null };
+  const cleared = [];
+  Object.assign(owner, {
+    _hasClipboardToken: (token) => token === transfer.token,
+    _setClipboardText: (text) => cleared.push(text),
+    _discardSecretTransfer: (item, stopped) => {
+      assert.equal(item, entry);
+      assert.equal(stopped, transfer);
+    },
+    _finishQuickPaste: noop,
+    _prepareSecretTransfer: () => assert.fail('Started a restore provider'),
+  });
+  owner._abortSecretPaste(
+    state,
+    entry,
+    transfer,
+    { text: 'old', deadline: 20 },
+    {},
+  );
+  assert.deepEqual(cleared, ['']);
+  assert.equal(state.keepClipboard, false);
+});

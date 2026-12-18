@@ -2661,15 +2661,15 @@ class ClipboardIndicator extends PanelMenu.Button {
       !closeAfterPaste && this._keepMenuOpen ? this._pasteAfterAction : 'none';
     const generation = this._clipboardGeneration || 0;
     this._quickPasteBusy = true;
+    const canStartPaste = () =>
+      !this._destroyed &&
+      !PRIVATE_MODE &&
+      epoch === (this._clipboardQueryEpoch || 0) &&
+      this.menu.isOpen &&
+      panelGeneration === this._panelGeneration &&
+      generation === (this._clipboardGeneration || 0);
     const onRead = (_clipboard, original, readError) => {
-      if (
-        this._destroyed ||
-        PRIVATE_MODE ||
-        epoch !== (this._clipboardQueryEpoch || 0) ||
-        !this.menu.isOpen ||
-        panelGeneration !== this._panelGeneration ||
-        generation !== (this._clipboardGeneration || 0)
-      ) {
+      if (!canStartPaste()) {
         this._endQuickPasteTracking();
         return;
       }
@@ -2717,15 +2717,7 @@ class ClipboardIndicator extends PanelMenu.Button {
         GLib.PRIORITY_DEFAULT,
         25,
         () => {
-          if (
-            this._destroyed ||
-            PRIVATE_MODE ||
-            epoch !== (this._clipboardQueryEpoch || 0) ||
-            !this.menu.isOpen ||
-            panelGeneration !== this._panelGeneration ||
-            global.display.focus_window !== target ||
-            generation !== (this._clipboardGeneration || 0)
-          ) {
+          if (!canStartPaste() || global.display.focus_window !== target) {
             this._quickPasteTimer = undefined;
             this._endQuickPasteTracking();
             return GLib.SOURCE_REMOVE;
@@ -2744,7 +2736,6 @@ class ClipboardIndicator extends PanelMenu.Button {
           this._quickPasteState = {
             panelGeneration,
             original,
-            text: entry.text,
             changed: false,
             keepClipboard: keepSelectedText,
             clipboardWriteAttempted: false,
@@ -4110,11 +4101,7 @@ class ClipboardIndicator extends PanelMenu.Button {
           state.keepClipboard = true;
           this._suspendQuickPasteInput();
           this._sendQuickPasteKeys(closeAfterPaste, shortcut);
-          this._schedulePasteCompletion(
-            target,
-            copyOnly ? 'none' : afterAction,
-            epoch,
-          );
+          this._schedulePasteCompletion(target, afterAction, epoch);
         }
         return;
       }
@@ -4129,53 +4116,6 @@ class ClipboardIndicator extends PanelMenu.Button {
           : null;
       const panelOpen = () =>
         this.menu.isOpen && state.panelGeneration === this._panelGeneration;
-      const abort = (transfer) => {
-        const cleanup = () => {
-          state.keepClipboard = false;
-          if (
-            transfer &&
-            this._hasClipboardToken(transfer.token) &&
-            state.original == null
-          )
-            this._setClipboardText('');
-          this._finishQuickPaste(true);
-          this._discardSecretTransfer(entry, transfer);
-        };
-        if (
-          !transfer ||
-          state.changed ||
-          !original?.text ||
-          GLib.get_monotonic_time() >= original.deadline ||
-          !this._hasClipboardToken(transfer.token)
-        ) {
-          cleanup();
-          return;
-        }
-
-        // B is still ours. Publish A with its existing deadline and secret marker.
-        // Keep B alive until the new offer has actually replaced it.
-        if (this.menu.isOpen) this._suspendQuickPasteInput();
-        this._prepareSecretTransfer(
-          original,
-          target,
-          () => true,
-          () => {
-            this._discardSecretTransfer(entry, transfer);
-            state.keepClipboard = true;
-            this._clearCurrentClipboardEntry(false);
-            this._promoteSecret(original);
-            if (!this.searchEntry.get_text()) this._ensureHistoryRows();
-            this._finishQuickPaste(true);
-          },
-          (failed) => {
-            if (failed && this._hasClipboardToken(failed.token))
-              this._setClipboardText('');
-            this._discardSecretTransfer(original, failed);
-            cleanup();
-          },
-          transfer.token,
-        );
-      };
       this._prepareSecretTransfer(
         entry,
         target,
@@ -4190,9 +4130,7 @@ class ClipboardIndicator extends PanelMenu.Button {
             this._hasClipboardToken(transfer.token)
           ) {
             // The confidential clipboard owner is tracked by its transfer token.
-            this._clearCurrentClipboardEntry(false);
-            this._promoteSecret(entry);
-            if (!this.searchEntry.get_text()) this._ensureHistoryRows();
+            this._setCurrentSecretEntry(entry);
           }
           state.original ??= '';
           this._schedulePasteCompletion(
@@ -4201,12 +4139,74 @@ class ClipboardIndicator extends PanelMenu.Button {
             epoch,
           );
         },
-        abort,
+        (transfer) =>
+          this._abortSecretPaste(state, entry, transfer, original, target),
       );
     } catch (error) {
       this._finishQuickPaste(true);
       this._showNotification(_('Could not paste'), error.message);
     }
+  }
+
+  _abortSecretPaste(state, entry, transfer, original, target) {
+    const cleanup = () => {
+      state.keepClipboard = false;
+      if (
+        transfer &&
+        this._hasClipboardToken(transfer.token) &&
+        state.original == null
+      )
+        this._setClipboardText('');
+      this._finishQuickPaste(true);
+      this._discardSecretTransfer(entry, transfer);
+    };
+    if (
+      !transfer ||
+      state.changed ||
+      !original?.text ||
+      GLib.get_monotonic_time() >= original.deadline ||
+      this._secretTransferLostFocus(
+        global.display.focus_window,
+        target,
+        transfer,
+      ) ||
+      !this._hasClipboardToken(transfer.token)
+    ) {
+      cleanup();
+      return;
+    }
+
+    // B is still ours. Publish A with its existing deadline and secret marker.
+    // Keep B alive until the new offer has actually replaced it.
+    if (this.menu.isOpen) this._suspendQuickPasteInput();
+    this._prepareSecretTransfer(
+      original,
+      target,
+      () => true,
+      () => {
+        this._discardSecretTransfer(entry, transfer);
+        state.keepClipboard = true;
+        this._setCurrentSecretEntry(original);
+        this._finishQuickPaste(true);
+      },
+      (failed) => {
+        if (failed && this._hasClipboardToken(failed.token))
+          this._setClipboardText('');
+        this._discardSecretTransfer(original, failed);
+        cleanup();
+      },
+      transfer.token,
+    );
+  }
+
+  _setCurrentSecretEntry(entry) {
+    this._clearCurrentClipboardEntry(false);
+    this._promoteSecret(entry);
+    if (!this.searchEntry.get_text()) this._ensureHistoryRows();
+  }
+
+  _secretTransferLostFocus(focus, target, transfer) {
+    return focus && focus !== target && !transfer.client.owns_window(focus);
   }
 
   _discardSecretTransfer(entry, transfer) {
@@ -4261,7 +4261,7 @@ class ClipboardIndicator extends PanelMenu.Button {
           GLib.get_monotonic_time() >= entry.deadline ||
           ++attempts > 150 ||
           (expectedToken && !owns && !this._hasClipboardToken(expectedToken)) ||
-          (focus && focus !== target && !transfer.client.owns_window(focus))
+          this._secretTransferLostFocus(focus, target, transfer)
         ) {
           this._quickPasteTimer = undefined;
           abort(transfer);
