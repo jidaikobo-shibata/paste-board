@@ -196,6 +196,21 @@ export default class extends Extension {
         ),
       'Owned secret clear warning',
     );
+    // A different confidential item must still replace the current offer.
+    owner._clipboardOwnerSince = GLib.get_monotonic_time();
+    owner._rememberSecret('another synthetic item', owner._clipboardGeneration);
+    const another = owner._secretEntries[0];
+    owner.settings.set_boolean('paste-on-selection', false);
+    owner.menu.open();
+    await delay(150);
+    owner._activatePasteEntry(another);
+    await wait(() => !owner._quickPasteBusy && another.transfer);
+    assert(
+      (await clipboard()) === another.text &&
+        owner._hasClipboardToken(another.transfer.token),
+      'Copy-only did not switch confidential items',
+    );
+    owner.settings.set_boolean('paste-on-selection', true);
     owner._clearHistory();
     assert(
       !(await clipboard()) && !owner._secretEntries.length,
@@ -325,6 +340,22 @@ export default class extends Extension {
     owner._activatePasteEntry(recopy);
     await wait(() => !owner._quickPasteBusy && recopy.transfer);
     const originalProvider = recopy.transfer;
+    owner.menu.open();
+    await delay(150);
+    owner._activatePasteEntry(recopy);
+    await wait(() => !owner._quickPasteBusy);
+    assert(
+      !owner.menu.isOpen &&
+        recopy.transfer === originalProvider &&
+        !recopy.pendingTransfer &&
+        owner._hasClipboardToken(originalProvider.token) &&
+        (await clipboard()) === recopy.text &&
+        recopy.deadline === originalDeadline,
+      'Copy-only re-selection must reuse the active provider and original expiry',
+    );
+    // Actual pasting still uses a transfer. Closing during its preparation must
+    // also leave the existing provider intact.
+    owner.settings.set_boolean('paste-on-selection', true);
     owner.menu.open();
     await delay(150);
     owner._activatePasteEntry(recopy);

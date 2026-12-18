@@ -4093,6 +4093,15 @@ class ClipboardIndicator extends PanelMenu.Button {
         this._finishQuickPaste(true);
         return;
       }
+      if (
+        copyOnly &&
+        entry.transfer &&
+        this._hasClipboardToken(entry.transfer.token)
+      ) {
+        if (closeAfterPaste) this.menu.close();
+        this._finishQuickPaste(true);
+        return;
+      }
       this._suspendQuickPasteInput();
       state.keepClipboard = keepClipboard;
       const token = 'application/x-paste-board-' + GLib.uuid_string_random();
