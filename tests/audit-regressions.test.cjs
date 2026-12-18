@@ -33,6 +33,8 @@ function instance(names, globals = {}) {
     console: { log() {} },
     ...globals,
   });
+  if (names.includes('_quickPaste') || names.includes('_pasteSecret'))
+    names = [...names, '_schedulePasteCompletion'];
   const Class = vm.runInContext(
     `(class {${names.map(method).join('\n')}})`,
     context,

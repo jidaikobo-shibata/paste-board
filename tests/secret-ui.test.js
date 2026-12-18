@@ -381,6 +381,59 @@ export default class extends Extension {
         (await clipboard()) === recopy.text,
       'Pinned paste must reuse the provider and original deadline',
     );
+    const send = owner._sendQuickPasteKeys;
+    const post = owner._sendPostPasteAction;
+    const previousAction = owner._pasteAfterAction;
+    const sentActions = [];
+    owner._sendPostPasteAction = (action) => {
+      sentActions.push(action);
+      post.call(owner, action);
+    };
+    try {
+      owner._sendQuickPasteKeys = (...args) => {
+        send.apply(owner, args);
+        this.keyboard.notify_key(
+          GLib.get_monotonic_time(),
+          42,
+          Clutter.KeyState.PRESSED,
+        );
+      };
+      for (const action of ['tab', 'enter']) {
+        const before = read(root + '/generated-pasted');
+        owner._pasteAfterAction = action;
+        owner._activatePasteEntry(recopy);
+        await wait(() => !owner._quickPasteBusy);
+        this.keyboard.notify_key(
+          GLib.get_monotonic_time(),
+          42,
+          Clutter.KeyState.RELEASED,
+        );
+        await wait(() => !owner._quickPasteKeysAreHeld());
+        assert(
+          sentActions.length === 0 &&
+            read(root + '/generated-pasted') === before + recopy.text,
+          'A held modifier must suppress only the post-paste key',
+        );
+      }
+      owner._sendQuickPasteKeys = send;
+      const before = read(root + '/generated-pasted');
+      owner._activatePasteEntry(recopy);
+      await wait(() => !owner._quickPasteBusy);
+      assert(
+        sentActions.join() === 'enter' &&
+          read(root + '/generated-pasted') === before + recopy.text + '\n',
+        'With modifiers released, send the configured key after the confidential paste',
+      );
+    } finally {
+      this.keyboard.notify_key(
+        GLib.get_monotonic_time(),
+        42,
+        Clutter.KeyState.RELEASED,
+      );
+      owner._sendQuickPasteKeys = send;
+      owner._sendPostPasteAction = post;
+      owner._pasteAfterAction = previousAction;
+    }
     owner.menu.close();
     owner.settings.set_boolean('keep-menu-open', false);
     await wait(() => !recopy.text);

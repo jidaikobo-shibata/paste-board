@@ -2780,30 +2780,7 @@ class ClipboardIndicator extends PanelMenu.Button {
             this._moveEntryFirst(entry);
             this._setCurrentClipboardEntry(entry, false);
           }
-          // Experimental delay: application clipboard reads are asynchronous.
-          this._quickPasteTimer = GLib.timeout_add(
-            GLib.PRIORITY_DEFAULT,
-            100,
-            () => {
-              this._quickPasteTimer = undefined;
-              const state = this._quickPasteState;
-              const cleanedUp = this._finishQuickPaste(true);
-              if (
-                cleanedUp &&
-                !state?.changed &&
-                !state?.inputRecoveryFailed &&
-                !PRIVATE_MODE &&
-                epoch === (this._clipboardQueryEpoch || 0) &&
-                !this._destroyed &&
-                this.menu.isOpen &&
-                global.display.focus_window === target &&
-                this._keepMenuOpen &&
-                !this._quickPasteKeysAreHeld()
-              )
-                this._sendPostPasteAction(afterAction);
-              return GLib.SOURCE_REMOVE;
-            },
-          );
+          this._schedulePasteCompletion(target, afterAction, epoch);
           if (keepSelectedText) {
             try {
               if (
@@ -2934,6 +2911,30 @@ class ClipboardIndicator extends PanelMenu.Button {
             error.message,
           );
       });
+  }
+
+  _schedulePasteCompletion(target, afterAction, epoch) {
+    const state = this._quickPasteState;
+    // Allow time for the application to read the clipboard before cleanup.
+    this._quickPasteTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+      this._quickPasteTimer = undefined;
+      const cleanedUp = this._finishQuickPaste(true);
+      if (
+        cleanedUp &&
+        afterAction !== 'none' &&
+        !state.changed &&
+        !state.inputRecoveryFailed &&
+        !PRIVATE_MODE &&
+        epoch === (this._clipboardQueryEpoch || 0) &&
+        !this._destroyed &&
+        this.menu.isOpen &&
+        global.display.focus_window === target &&
+        this._keepMenuOpen &&
+        !this._quickPasteKeysAreHeld()
+      )
+        this._sendPostPasteAction(afterAction);
+      return GLib.SOURCE_REMOVE;
+    });
   }
 
   _sendPostPasteAction(action) {
@@ -4087,22 +4088,7 @@ class ClipboardIndicator extends PanelMenu.Button {
     keepClipboard,
   ) {
     const state = this._quickPasteState;
-    const finishAfterTransfer = () => {
-      this._quickPasteTimer = GLib.timeout_add(0, 100, () => {
-        this._quickPasteTimer = undefined;
-        const ok = this._finishQuickPaste(true);
-        if (
-          ok &&
-          !copyOnly &&
-          !state.changed &&
-          this.menu.isOpen &&
-          global.display.focus_window === target &&
-          this._keepMenuOpen
-        )
-          this._sendPostPasteAction(afterAction);
-        return GLib.SOURCE_REMOVE;
-      });
-    };
+    const epoch = this._clipboardQueryEpoch || 0;
     let failed = false;
     try {
       if (!entry.text || GLib.get_monotonic_time() >= entry.deadline) {
@@ -4118,7 +4104,11 @@ class ClipboardIndicator extends PanelMenu.Button {
           state.keepClipboard = true;
           this._suspendQuickPasteInput();
           this._sendQuickPasteKeys(closeAfterPaste, shortcut);
-          finishAfterTransfer();
+          this._schedulePasteCompletion(
+            target,
+            copyOnly ? 'none' : afterAction,
+            epoch,
+          );
         }
         return;
       }
@@ -4209,7 +4199,11 @@ class ClipboardIndicator extends PanelMenu.Button {
             if (!this.searchEntry.get_text()) this._ensureHistoryRows();
           }
           state.original ??= '';
-          finishAfterTransfer();
+          this._schedulePasteCompletion(
+            target,
+            copyOnly ? 'none' : afterAction,
+            epoch,
+          );
         } catch (error) {
           this._quickPasteTimer = undefined;
           abort();
