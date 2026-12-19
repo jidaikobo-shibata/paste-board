@@ -1,10 +1,7 @@
 # Paste Board for GNOME
 
-A plain-text clipboard and paste-set manager for GNOME Shell on Wayland.
-Organize reusable text in tabs and search across them. Commands can supply
-individual items or entire tabs.
-
-**Paste Board pastes plain text without formatting or images.**
+**Paste plain text** from your clipboard history, reusable text sets, or command output.
+Organize sets in tabs and search across them.
 
 ![Paste Board with its top-bar icon, search field, and reusable form fields.](screenshot.png)
 
@@ -23,79 +20,54 @@ Keep the downloaded directory in place. Log out and back in, then enable
 
 ## Using Paste Board
 
-Copy text as usual and open the panel from the top-bar icon.
+Open the panel from the top bar. Use **Up/Down** and **Enter**, or click an item, to paste.
+**Left/Right** switches tabs outside the search field. **Esc** closes the panel.
 
-- **Up/Down**, then **Enter**, or click an item to paste.
-- **Left/Right** to switch tabs when outside the search field.
-- Type to search, or use **Ctrl+F** to toggle search focus.
-- **Esc** to close the panel.
+- **Search:** Start typing to search all tabs. Space-separated words match in any order; all must match. **Ctrl+F** toggles search focus.
+- **Paths:** Type `~/` or `/ho` and press **Tab** to complete a path. Choose a file or folder with **Up/Down** and press **Enter** to use its absolute path. **Esc** returns to search.
+- **Repeated pastes:** Pin the panel to keep it open. You can send **Tab** or **Enter** after each paste.
+- **Shortcuts:** In preferences, you can assign a shortcut to open the panel and modifiers + **1–9** to paste numbered items. Both are off by default.
 
-To paste a path, type `/`, `~`, `~/`, or a partial absolute or home-relative path
-and press **Tab**. Type to narrow the current folder and use **Up/Down** to
-select. **Tab** completes a name or enters a folder. **Enter** uses the absolute
-path, including for folders. **Esc** returns to search. Path completion can be
-turned off in preferences.
-
-Search covers all tabs by default. Space-separated words must all match,
-in any order. Search results also support editing and deletion where applicable.
-
-Panel-opening and number-paste shortcuts are off by default. Enable and customize
-them in preferences.
-With number shortcuts enabled, your chosen modifiers + **1–9** paste the
-corresponding numbered items.
-
-Click the **pin** icon to keep the panel open for repeated pastes. Choose
-whether to send **Enter** or **Tab** after each paste, for example to fill
-successive form fields.
-
-Selecting an unpinned history item with Enter or a click moves it to the top
-and updates the clipboard. Pinned pastes, number shortcuts, and pastes from
-sets preserve the history order and clipboard text. If the clipboard contains
-formatting or other non-text data, these pastes are skipped by default. Enable the paste fallback in preferences to restore just the original text. If an app offers text but it cannot be read, the selected item stays on the clipboard. These pastes also protect image-only copies and file transfers, even when the file manager offers a text path.
-
-Preferences let you customize application-specific paste shortcuts or make Enter
-and clicks copy only.
+When the panel is unpinned, pasting a history item with **Enter** or a click makes it
+the current clipboard and moves it to the top. Pasting from a set, by number, or
+with the panel pinned normally preserves your previous copy. By default, Paste Board
+skips these pastes if it cannot preserve the previous formatting. You can allow a
+text-only fallback in preferences.
 
 ## Paste sets
 
-Create a tab with the new-tab button. Add history items using the **+** button
-or drag them onto a tab. Edit their names and content, and drag to reorder them.
-Right-click a tab to rename or delete it. The trash button empties the current
-history or manual set after confirmation.
+Create a tab with the new-tab button. Add history items with **+** or drag them
+onto the tab. You can edit their names and text, drag to reorder them, or
+right-click the tab to rename or delete the set.
 
 ## Commands
 
-Choose **Direct execution** for a command and its arguments, or **Bash (one-liner)**
-for pipes and variable expansion. Use **Run and preview** to try a command in its editor.
+**Commands run with your permissions.** Use only commands you trust. Choose
+**Direct execution** for a program and its arguments, or **Bash (one-liner)** for
+pipes and variable expansion. Commands must run without interactive input.
 
 ### Command items
 
-Edit a paste-set item and select **Command** to paste its output, for example
-`date '+%Y-%m-%d'`. You can also enable output previews when opening its tab.
+Edit a set item and choose **Command** to paste its output. For example,
+`date '+%Y-%m-%d'` pastes today's date. Use **Run and preview** to try it,
+or enable automatic previews when opening the tab.
 
 ![The Quick text tab shows the output of date and release-tag commands.](screenshots/command-items.png)
 
 ### Generated tabs
 
-Create a tab and select **Generate from command**. Each non-empty output line
-becomes a paste candidate. Use the refresh button to regenerate the list.
-Enable **Run command during cross-tab search** to include fresh results in
-all-tabs searches.
+Choose **Generate from command** when creating a tab. Opening the tab runs the
+command by default. Each non-empty output line becomes a separate paste candidate.
+Refresh to run it again, or enable **Run command during cross-tab search**.
+The pause icon suspends automatic execution.
 
-For example, create an **SSH connections** tab in Bash mode:
+For an **SSH connections** tab, use this Bash command:
 
 ```bash
 sed -nE 's/^[[:space:]]*[Hh][Oo][Ss][Tt][[:space:]]+/ssh /p' ~/.ssh/config
 ```
 
-The tab lists SSH host definitions as text to paste.
-
 ![The SSH connections tab lists four generated SSH commands.](screenshots/generated-tab.png)
-
-**Commands run with your permissions and can modify or delete files, access
-the network, and launch applications. Add only commands you understand and
-trust.** Use the pause icon to disable automatic execution. Interactive
-commands and password prompts are unsupported.
 
 ## Export and import
 
@@ -106,8 +78,8 @@ preferences and shortcuts. Automatic execution is disabled for imported commands
 ## Privacy
 
 Copies marked confidential by the source app appear as “Confidential item” for
-two minutes by default. You can change the duration in preferences. These items stay in memory and are excluded from search and
-diagnostics. Turn off temporary retention in preferences to skip them entirely.
+two minutes by default. You can change the duration in preferences. These items stay in memory and are excluded
+from search and diagnostics. Turn off temporary retention in preferences to skip them entirely.
 
 Private mode pauses history collection and command execution. Preferences can
 clear history on logout while keeping paste sets. Recovery backups may remain;
