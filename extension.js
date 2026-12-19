@@ -1051,6 +1051,20 @@ class ClipboardIndicator extends PanelMenu.Button {
     return button;
   }
 
+  _styleRowAction(button) {
+    button.set_style_class_name('ci-action-btn');
+    button.connect('notify::hover', () => {
+      const color = button.hover
+        ? button.get_theme_node().get_foreground_color()
+        : null;
+      button.set_style(
+        color
+          ? `border: 1px solid rgb(${color.red}, ${color.green}, ${color.blue});`
+          : null,
+      );
+    });
+  }
+
   _connectModeHint(button) {
     button.connect('notify::hover', () =>
       button.hover ? this._showModeHint(button) : this._hideModeHint(),
@@ -1266,7 +1280,7 @@ class ClipboardIndicator extends PanelMenu.Button {
               ],
             ]) {
               const button = this._setActionButton(icon, title, action);
-              button.set_style_class_name('ci-action-btn');
+              this._styleRowAction(button);
               row.add_child(button);
             }
           } else if (!entry.generated) {
@@ -1291,7 +1305,7 @@ class ClipboardIndicator extends PanelMenu.Button {
               ],
             ]) {
               const button = this._setActionButton(icon, title, action);
-              button.set_style_class_name('ci-action-btn');
+              this._styleRowAction(button);
               row.add_child(button);
             }
           }
@@ -1661,7 +1675,7 @@ class ClipboardIndicator extends PanelMenu.Button {
             ];
         for (const [icon, label, action, enabled] of rowActions) {
           const button = this._setActionButton(icon, label, action);
-          button.set_style_class_name('ci-action-btn');
+          this._styleRowAction(button);
           button.reactive = button.can_focus = enabled;
           button.opacity = enabled ? 255 : 80;
           row.add_child(button);
@@ -3282,7 +3296,6 @@ class ClipboardIndicator extends PanelMenu.Button {
     });
 
     const icofavBtn = new St.Button({
-      style_class: 'ci-action-btn',
       can_focus: true,
       accessible_name: _('Add to a paste set'),
       child: iconfav,
@@ -3291,6 +3304,7 @@ class ClipboardIndicator extends PanelMenu.Button {
       y_expand: true,
     });
 
+    this._styleRowAction(icofavBtn);
     menuItem.actor.add_child(icofavBtn);
     icofavBtn.connect('clicked', () => {
       this._addToPasteSet(menuItem.entry.text, menuItem.entry.id);
@@ -3303,7 +3317,6 @@ class ClipboardIndicator extends PanelMenu.Button {
     });
 
     const icoBtn = new St.Button({
-      style_class: 'ci-action-btn',
       can_focus: true,
       accessible_name: _('Delete from history'),
       child: icon,
@@ -3312,6 +3325,7 @@ class ClipboardIndicator extends PanelMenu.Button {
       y_expand: true,
     });
 
+    this._styleRowAction(icoBtn);
     menuItem.actor.add_child(icoBtn);
     icoBtn.connect('clicked', () => {
       this._deleteEntryAndRestoreLatest(menuItem.entry);
