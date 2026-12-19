@@ -248,8 +248,8 @@ function grabFixture() {
     globals,
   );
   const listener = callback(
-    "    this.menu.connect('open-state-changed', (self, open) => {",
-    '\n    });',
+    '  _onPanelOpenChanged(open) {',
+    '\n  }',
     'self, open',
     context,
   );
@@ -944,7 +944,7 @@ test('dropping into tab space creates one copy and defers activation until drag 
       DND: {
         DragMotionResult: { NO_DROP: 0, COPY_DROP: 1 },
         makeDraggable: () => ({
-          connect: (name, fn) => {
+          connectObject: (name, fn) => {
             callbacks[name] = fn;
           },
         }),
@@ -1121,8 +1121,8 @@ test('fixed history paste preserves the clipboard and order on paste or close', 
   assert.deepEqual(copied, ['chosen']);
   assert.deepEqual(moves, []);
   const listener = callback(
-    "    this.menu.connect('open-state-changed', (self, open) => {",
-    '\n    });',
+    '  _onPanelOpenChanged(open) {',
+    '\n  }',
     'self, open',
     context,
   );
@@ -1890,11 +1890,21 @@ test('history cleanup subscribes independently and honors cleanup policy after m
         SettingsFields: { CLEAR_ON_LOGOUT: 'cleanup' },
         TextDecoder,
         GLib: {
-          file_get_contents: () => [true, new Uint8Array([98, 111, 111, 116])],
           get_user_cache_dir: () => '/tmp',
           build_filenamev: (x) => x.join('/'),
         },
         Gio: {
+          File: {
+            new_for_path: () => ({
+              load_contents_async(_cancel, done) {
+                done(this, {});
+              },
+              load_contents_finish: () => [
+                true,
+                new TextEncoder().encode('boot'),
+              ],
+            }),
+          },
           DBus: {
             session: {
               signal_subscribe(...args) {
@@ -2549,7 +2559,7 @@ test('a reused insertion line is raised above the panel after reopening', () => 
 
 test('dragged command items retain their preview opt-in', () => {
   const [owner] = instance(['_makePasteItemDraggable'], {
-    DND: { makeDraggable: () => ({ connect: () => {} }) },
+    DND: { makeDraggable: () => ({ connectObject: () => {} }) },
   });
   const row = {
     entry: {
@@ -2576,7 +2586,7 @@ test('delete confirmations preserve the panel and focus the next surviving candi
     openConfirmDialog: (title, message, detail, accept, cancel, callback) => {
       action = callback;
       return {
-        connect: (signal, fn) => {
+        connectObject: (signal, fn) => {
           assert.equal(signal, 'closed');
           closed = fn;
         },
@@ -2620,7 +2630,7 @@ test('cancelled confirmations retain the candidate and disabling prevents focus 
     openConfirmDialog: () => {
       opens++;
       return {
-        connect: (signal, fn) => {
+        connectObject: (signal, fn) => {
           closed = fn;
         },
       };
@@ -2705,7 +2715,7 @@ test('a wide retained panel stays behind the modal and returns to the front afte
   const [owner] = instance(['_confirmPanelAction', '_openPanelModal'], {
     Main: { layoutManager: { modalDialogGroup: modal } },
     openConfirmDialog: () => ({
-      connect: (signal, fn) => {
+      connectObject: (signal, fn) => {
         closed = fn;
       },
     }),
@@ -3321,7 +3331,7 @@ test('search editing identifies the candidate containing the action button', () 
   let candidateId;
   let closed;
   const dialog = {
-    connect: (_signal, callback) => {
+    connectObject: (_signal, callback) => {
       closed = callback;
     },
     open: () => {

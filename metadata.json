@@ -5,6 +5,6 @@
   "url": "https://github.com/jidaikobo-shibata/paste-board",
   "gettext-domain": "paste-board",
   "settings-schema": "org.gnome.shell.extensions.paste-board",
-  "description": "A plain-text clipboard history and paste-set manager with keyboard navigation, continuous pasting, and command output.",
+  "description": "Reads copied text into local clipboard history and writes selected items to the clipboard for pasting. Organize reusable text and command output in paste sets.",
   "shell-version": ["50"]
 }

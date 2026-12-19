@@ -131,6 +131,9 @@ class ClipboardIndicator extends PanelMenu.Button {
 
   destroy() {
     this._destroyed = true;
+    for (const [adjustment, handlers] of this._scrollHandlers || [])
+      for (const id of handlers) adjustment.disconnect(id);
+    this._scrollHandlers?.clear();
     this._syncSecretCountdown();
     this._forgetSecrets?.();
     this._pathExplorer?.stop();
@@ -144,7 +147,6 @@ class ClipboardIndicator extends PanelMenu.Button {
     this._generatedTabs?.destroy();
     for (const read of this._clipboardReads || []) read.cancel();
     this._pasteSets?.close().catch((error) => {
-      console.error(error);
       Main.notifyError(_('Could not save paste sets.'), error.message);
     });
     if (this._sessionOverSignal) {
@@ -217,17 +219,23 @@ class ClipboardIndicator extends PanelMenu.Button {
       actor.y_align = Clutter.ActorAlign.CENTER;
 
     this._allTabsCheck.checked = this._searchAllTabs;
-    this._allTabsCheck.connect('clicked', () => {
-      const enabled = this._allTabsCheck.checked;
-      if (!this.settings.set_boolean(SettingsFields.SEARCH_ALL_TABS, enabled)) {
-        this._allTabsCheck.checked = this._searchAllTabs;
-        return;
-      }
-      if (enabled !== this._searchAllTabs) {
-        this._searchAllTabs = enabled;
-        this._onSearchTextChanged();
-      }
-    });
+    this._allTabsCheck.connectObject(
+      'clicked',
+      () => {
+        const enabled = this._allTabsCheck.checked;
+        if (
+          !this.settings.set_boolean(SettingsFields.SEARCH_ALL_TABS, enabled)
+        ) {
+          this._allTabsCheck.checked = this._searchAllTabs;
+          return;
+        }
+        if (enabled !== this._searchAllTabs) {
+          this._searchAllTabs = enabled;
+          this._onSearchTextChanged();
+        }
+      },
+      this,
+    );
     header.add_child(this._allTabsCheck);
     this.menu.box.add_child(header);
     this._activePasteTab = 'history';
@@ -261,53 +269,11 @@ class ClipboardIndicator extends PanelMenu.Button {
     });
     this.menu.box.add_child(this._pathExplorer.actor);
     this._panelGeneration = 0;
-    this.menu.connect('open-state-changed', (self, open) => {
-      // PopupMenuManager must receive grab changes, but they are not menu opens.
-      if (this._changingPasteGrab || this._destroyed) return;
-      if (open && this._pasteSets && this._activePasteTab !== 'history')
-        this._switchPasteTab('history');
-      if (this._initialFocusCallbackId) {
-        GLib.Source.remove(this._initialFocusCallbackId);
-        this._initialFocusCallbackId = undefined;
-      }
-      if (!open && !this.menu.isOpen) {
-        this._panelGeneration++;
-        if (this._pathExplorer?.actor.visible) this._leavePathMode(false);
-        this._tabContextMenu?.close();
-        this._cancelPreviewPriorityUpdate();
-        this._commandPreviews?.clear();
-        this._generatedTabs?.clear();
-        this._pendingGeneratedRender = false;
-        this._generatedSelectionText = undefined;
-        this._searchResultsSection?.removeAll();
-        this._searchReturnCandidate = undefined;
-        this._stopPasteDragFeedback();
-        this._cancelPasteCommand();
-        this._choosingPasteAction = false;
-        this._updatePasteActionChooser();
-        this._quickPasteKeysHeld?.clear();
-        this._hideModeHint();
-      }
-      if (open) {
-        this._updateCandidateNumbers();
-        this._setMenuWidth();
-        const wasEmpty = this.entries && !this.searchEntry.get_text();
-        this.searchEntry.set_text('');
-        // Reopening starts with the latest history and a bounded initial batch.
-        if (wasEmpty) this._onSearchTextChanged();
-        this._initialFocusCallbackId = GLib.timeout_add(
-          GLib.PRIORITY_DEFAULT,
-          1,
-          () => {
-            this._initialFocusCallbackId = undefined;
-            if (!this.menu.isOpen) return GLib.SOURCE_REMOVE;
-            const firstCandidate = this._visiblePasteCandidates()[0];
-            global.stage.set_key_focus(firstCandidate || this.searchEntry);
-            return false;
-          },
-        );
-      }
-    });
+    this.menu.connectObject(
+      'open-state-changed',
+      (_menu, open) => this._onPanelOpenChanged(open),
+      this,
+    );
 
     // History
     this.historySection = new PopupMenu.PopupMenuSection();
@@ -433,11 +399,15 @@ class ClipboardIndicator extends PanelMenu.Button {
     }
     this._quickPasteKeysHeld = new Set();
     // Track releases before child widgets consume them, and suppress repeats.
-    this.menu.actor.connect('captured-event', (_, event) =>
-      this._captureQuickPasteKey(event),
+    this.menu.actor.connectObject(
+      'captured-event',
+      (_, event) => this._captureQuickPasteKey(event),
+      this,
     );
-    this.menu.actor.connect('key-press-event', (_, event) =>
-      this._handleGlobalKeyEvent(event),
+    this.menu.actor.connectObject(
+      'key-press-event',
+      (_, event) => this._handleGlobalKeyEvent(event),
+      this,
     );
     global.stage.connectObject(
       'notify::key-focus',
@@ -528,6 +498,54 @@ class ClipboardIndicator extends PanelMenu.Button {
     );
   }
 
+  _onPanelOpenChanged(open) {
+    // PopupMenuManager must receive grab changes, but they are not menu opens.
+    if (this._changingPasteGrab || this._destroyed) return;
+    if (open && this._pasteSets && this._activePasteTab !== 'history')
+      this._switchPasteTab('history');
+    if (this._initialFocusCallbackId) {
+      GLib.Source.remove(this._initialFocusCallbackId);
+      this._initialFocusCallbackId = undefined;
+    }
+    if (!open && !this.menu.isOpen) {
+      this._panelGeneration++;
+      if (this._pathExplorer?.actor.visible) this._leavePathMode(false);
+      this._tabContextMenu?.close();
+      this._cancelPreviewPriorityUpdate();
+      this._commandPreviews?.clear();
+      this._generatedTabs?.clear();
+      this._pendingGeneratedRender = false;
+      this._generatedSelectionText = undefined;
+      this._searchResultsSection?.removeAll();
+      this._searchReturnCandidate = undefined;
+      this._stopPasteDragFeedback();
+      this._cancelPasteCommand();
+      this._choosingPasteAction = false;
+      this._updatePasteActionChooser();
+      this._quickPasteKeysHeld?.clear();
+      this._hideModeHint();
+    }
+    if (open) {
+      this._updateCandidateNumbers();
+      this._setMenuWidth();
+      const wasEmpty = this.entries && !this.searchEntry.get_text();
+      this.searchEntry.set_text('');
+      // Reopening starts with the latest history and a bounded initial batch.
+      if (wasEmpty) this._onSearchTextChanged();
+      this._initialFocusCallbackId = GLib.timeout_add(
+        GLib.PRIORITY_DEFAULT,
+        1,
+        () => {
+          this._initialFocusCallbackId = undefined;
+          if (!this.menu.isOpen) return GLib.SOURCE_REMOVE;
+          const firstCandidate = this._visiblePasteCandidates()[0];
+          global.stage.set_key_focus(firstCandidate || this.searchEntry);
+          return false;
+        },
+      );
+    }
+  }
+
   async _prepareHistorySession() {
     const clearOnLogout = this.settings.get_boolean(
       SettingsFields.CLEAR_ON_LOGOUT,
@@ -558,9 +576,17 @@ class ClipboardIndicator extends PanelMenu.Button {
       if (this._destroyed) return false;
       if (!session?.Id)
         throw new Error(_('Cannot identify the login session.'));
-      const [, bytes] = GLib.file_get_contents(
-        '/proc/sys/kernel/random/boot_id',
-      );
+      const bootId = Gio.File.new_for_path('/proc/sys/kernel/random/boot_id');
+      const bytes = await new Promise((resolve, reject) => {
+        bootId.load_contents_async(null, (file, result) => {
+          try {
+            resolve(file.load_contents_finish(result)[1]);
+          } catch (error) {
+            reject(error);
+          }
+        });
+      });
+      if (this._destroyed) return false;
       const identity = `${new TextDecoder().decode(bytes).trim()}:${
         session.Id
       }`;
@@ -766,50 +792,59 @@ class ClipboardIndicator extends PanelMenu.Button {
       });
     row.getDragActorSource = () => row.label;
     const draggable = DND.makeDraggable(row, { dragActorOpacity: 220 });
-    draggable.connect('drag-begin', () => {
-      this._hideModeHint();
-      this._draggingPasteItem = true;
-      this._stopPasteDragFeedback();
-      this._pasteDragMonitor = {
-        dragMotion: () => {
-          this._clearPasteDropHighlight();
-          return DND.DragMotionResult.CONTINUE;
-        },
-      };
-      DND.addDragMonitor(this._pasteDragMonitor);
-      // Follow scrolling and popup movement without contributing to row layout.
-      this._pasteInsertionTimer = GLib.timeout_add(
-        GLib.PRIORITY_DEFAULT,
-        33,
-        () => {
-          this._updatePasteInsertionLine();
-          return GLib.SOURCE_CONTINUE;
-        },
-      );
-    });
-    draggable.connect('drag-end', () => {
-      this._stopPasteDragFeedback();
-      if (this._pasteDragEndTimer) GLib.Source.remove(this._pasteDragEndTimer);
-      this._pasteDragEndTimer = GLib.timeout_add(
-        GLib.PRIORITY_DEFAULT,
-        1,
-        () => {
-          this._pasteDragEndTimer = undefined;
-          this._draggingPasteItem = false;
-          if (!this._destroyed) {
+    draggable.connectObject(
+      'drag-begin',
+      () => {
+        this._hideModeHint();
+        this._draggingPasteItem = true;
+        this._stopPasteDragFeedback();
+        this._pasteDragMonitor = {
+          dragMotion: () => {
             this._clearPasteDropHighlight();
-            if (this._pasteDropChanged) {
-              this._pasteDropChanged = false;
-              const created = this._pasteDropNewTab;
-              this._pasteDropNewTab = undefined;
-              if (created) this._switchPasteTab(created);
-              else this._renderPasteSets();
+            return DND.DragMotionResult.CONTINUE;
+          },
+        };
+        DND.addDragMonitor(this._pasteDragMonitor);
+        // Follow scrolling and popup movement without contributing to row layout.
+        this._pasteInsertionTimer = GLib.timeout_add(
+          GLib.PRIORITY_DEFAULT,
+          33,
+          () => {
+            this._updatePasteInsertionLine();
+            return GLib.SOURCE_CONTINUE;
+          },
+        );
+      },
+      row,
+    );
+    draggable.connectObject(
+      'drag-end',
+      () => {
+        this._stopPasteDragFeedback();
+        if (this._pasteDragEndTimer)
+          GLib.Source.remove(this._pasteDragEndTimer);
+        this._pasteDragEndTimer = GLib.timeout_add(
+          GLib.PRIORITY_DEFAULT,
+          1,
+          () => {
+            this._pasteDragEndTimer = undefined;
+            this._draggingPasteItem = false;
+            if (!this._destroyed) {
+              this._clearPasteDropHighlight();
+              if (this._pasteDropChanged) {
+                this._pasteDropChanged = false;
+                const created = this._pasteDropNewTab;
+                this._pasteDropNewTab = undefined;
+                if (created) this._switchPasteTab(created);
+                else this._renderPasteSets();
+              }
             }
-          }
-          return GLib.SOURCE_REMOVE;
-        },
-      );
-    });
+            return GLib.SOURCE_REMOVE;
+          },
+        );
+      },
+      row,
+    );
   }
 
   _clearPasteDropHighlight() {
@@ -1808,9 +1843,13 @@ class ClipboardIndicator extends PanelMenu.Button {
     if (!preservePanel) this.menu.close();
     this._pasteSetDialog?.destroy();
     this._pasteSetDialog = dialog;
-    dialog.connect('closed', () => {
-      if (this._pasteSetDialog === dialog) this._pasteSetDialog = undefined;
-    });
+    dialog.connectObject(
+      'closed',
+      () => {
+        if (this._pasteSetDialog === dialog) this._pasteSetDialog = undefined;
+      },
+      this,
+    );
     if (preservePanel) {
       const focus = global.stage.get_key_focus();
       const candidate = this._visiblePasteCandidates().find(
@@ -2067,17 +2106,21 @@ class ClipboardIndicator extends PanelMenu.Button {
       if (parent === modalGroup.get_parent())
         parent.set_child_below_sibling(this.menu.actor, modalGroup);
     }
-    dialog?.connect('closed', () => {
-      if (this._destroyed || !this.menu.isOpen) return;
-      this.menu.actor
-        ?.get_parent()
-        ?.set_child_above_sibling(this.menu.actor, null);
-      const remaining = this._visiblePasteCandidates();
-      const next =
-        remaining.find((row) => row.entry.id === selected) ||
-        remaining[Math.min(index, remaining.length - 1)];
-      global.stage.set_key_focus(next || this.searchEntry);
-    });
+    dialog?.connectObject(
+      'closed',
+      () => {
+        if (this._destroyed || !this.menu.isOpen) return;
+        this.menu.actor
+          ?.get_parent()
+          ?.set_child_above_sibling(this.menu.actor, null);
+        const remaining = this._visiblePasteCandidates();
+        const next =
+          remaining.find((row) => row.entry.id === selected) ||
+          remaining[Math.min(index, remaining.length - 1)];
+        global.stage.set_key_focus(next || this.searchEntry);
+      },
+      this,
+    );
   }
 
   _confirmPasteSetDelete(setId, item = null) {
@@ -2656,10 +2699,6 @@ class ClipboardIndicator extends PanelMenu.Button {
     }
     if (entry.type !== DS.TYPE_TEXT || !global.display.focus_window) {
       this._quickPasteKeysHeld?.clear();
-      console.log(
-        this.extension.uuid,
-        'Quick paste skipped: no text entry or focused application',
-      );
       return;
     }
     const target = global.display.focus_window;
@@ -2926,6 +2965,7 @@ class ClipboardIndicator extends PanelMenu.Button {
 
   _schedulePasteCompletion(target, afterAction, epoch) {
     const state = this._quickPasteState;
+    if (this._quickPasteTimer) GLib.Source.remove(this._quickPasteTimer);
     // Allow time for the application to read the clipboard before cleanup.
     this._quickPasteTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
       this._quickPasteTimer = undefined;
@@ -3035,6 +3075,8 @@ class ClipboardIndicator extends PanelMenu.Button {
       this._quickPasteSearchFocus = null;
       return;
     }
+    if (this._quickPasteInputTimer)
+      GLib.Source.remove(this._quickPasteInputTimer);
     // Clipboard transfer does not need the keyboard grab to remain released.
     this._quickPasteInputTimer = GLib.timeout_add(
       GLib.PRIORITY_DEFAULT,
@@ -3281,11 +3323,17 @@ class ClipboardIndicator extends PanelMenu.Button {
       y_align: Clutter.ActorAlign.CENTER,
     });
     menuItem.insert_child_at_index(menuItem.shortcutLabel, 1);
-    menuItem.label.connect('notify::text', () => {
-      this._setCandidateAccessibleName(menuItem);
-    });
+    menuItem.label.connectObject(
+      'notify::text',
+      () => this._setCandidateAccessibleName(menuItem),
+      menuItem,
+    );
 
-    menuItem.connect('activate', this._activateHistoryRow.bind(this));
+    menuItem.connectObject(
+      'activate',
+      this._activateHistoryRow.bind(this),
+      menuItem,
+    );
 
     this._setEntryLabel(menuItem);
 
@@ -3730,31 +3778,48 @@ class ClipboardIndicator extends PanelMenu.Button {
     this._updateCandidateNumbers();
   }
 
+  // St.ScrollView disposes its adjustment before emitting destroy. Native
+  // connections on the adjustment end at disposal; disconnect them earlier
+  // on normal extension disable while the view is still alive.
   _watchHistoryScroll(scroll, kind) {
+    const adjustment = scroll.vadjustment;
+    const handlers = [];
+    this._scrollHandlers ??= new Map();
+    this._scrollHandlers.set(adjustment, handlers);
+    scroll.connectObject(
+      'destroy',
+      () => this._scrollHandlers.delete(adjustment),
+      this,
+    );
     if (kind !== 'history') {
-      scroll.connect('notify::allocation', () =>
-        this._queuePreviewPriorityUpdate(),
+      scroll.connectObject(
+        'notify::allocation',
+        () => this._queuePreviewPriorityUpdate(),
+        this,
       );
       for (const property of ['upper', 'page-size'])
-        scroll.vadjustment.connect(`notify::${property}`, () =>
-          this._queuePreviewPriorityUpdate(),
+        handlers.push(
+          adjustment.connect(`notify::${property}`, () =>
+            this._queuePreviewPriorityUpdate(),
+          ),
         );
     }
-    scroll.vadjustment.connect('notify::value', () => {
-      if (kind !== 'history') this._queuePreviewPriorityUpdate();
-      const adjustment = scroll.vadjustment;
-      if (
-        !this.menu.isOpen ||
-        PRIVATE_MODE ||
-        this._quickPasteBusy ||
-        this._destroyed ||
-        this._loadingScrollRows ||
-        adjustment.upper <= adjustment.page_size ||
-        adjustment.value + adjustment.page_size < adjustment.upper - 80
-      )
-        return;
-      this._loadMoreScrollRows(kind);
-    });
+    handlers.push(
+      adjustment.connect('notify::value', () => {
+        if (kind !== 'history') this._queuePreviewPriorityUpdate();
+        if (
+          !this.menu.isOpen ||
+          PRIVATE_MODE ||
+          this._quickPasteBusy ||
+          this._destroyed ||
+          this._loadingScrollRows ||
+          adjustment.upper <= adjustment.page_size ||
+          adjustment.value + adjustment.page_size < adjustment.upper - 80
+        )
+          return;
+        this._loadMoreScrollRows(kind);
+      }),
+    );
   }
 
   _loadMoreScrollRows(kind) {
@@ -4262,6 +4327,7 @@ class ClipboardIndicator extends PanelMenu.Button {
     transfer.done.catch(() => {
       failed = true;
     });
+    if (this._quickPasteTimer) GLib.Source.remove(this._quickPasteTimer);
     this._quickPasteTimer = GLib.timeout_add(0, 15, () => {
       try {
         const focus = global.display.focus_window;
@@ -4683,9 +4749,13 @@ class ClipboardIndicator extends PanelMenu.Button {
       title: this.extension.indicatorName,
       iconName: INDICATOR_ICON,
     });
-    this._notifSource.connect('destroy', () => {
-      this._notifSource = undefined;
-    });
+    this._notifSource.connectObject(
+      'destroy',
+      () => {
+        this._notifSource = undefined;
+      },
+      this,
+    );
     Main.messageTray.add(this._notifSource);
   }
 
